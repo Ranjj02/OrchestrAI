@@ -37,11 +37,11 @@ export function AuthProvider({ children, signIn }: { children: React.ReactNode; 
 
   if (user === undefined) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#0b0f14] p-6 text-center text-sm text-[#aeb7c5]">
+      <div className="grid min-h-screen place-items-center bg-mist p-6 text-center text-soft">
         {error ? (
           <div role="alert">
             <p>{error}</p>
-            <button onClick={check} className="mt-4 rounded bg-[#b5c8ff] px-4 py-2 font-semibold text-[#121925]">
+            <button onClick={check} className="mt-4 rounded-xl bg-forest px-5 py-3 font-bold text-white">
               Try again
             </button>
           </div>

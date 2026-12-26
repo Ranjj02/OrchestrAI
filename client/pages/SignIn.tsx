@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Button, ErrorNote, inputClass } from "@/components/bits";
 import { toast } from "@/hooks/use-toast";
@@ -46,31 +45,29 @@ export default function SignIn() {
   };
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#0b0f14] p-5 text-[#edf1f8]">
-      <form onSubmit={submit} noValidate className="w-full max-w-sm rounded border border-[#303743] bg-[#171c23] p-7">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded bg-[#b6c9ff] text-[#101722]"><Sparkles size={20} /></span>
-          <strong className="text-lg tracking-tight">OrchestrAI</strong>
-        </div>
-        <h1 className="mt-6 text-2xl font-semibold tracking-tight">{creating ? "Create your account" : "Sign in"}</h1>
-        <label className="mt-6 block text-xs text-[#aeb7c5]">
+    <main className="grid min-h-screen place-items-center bg-forest p-5 text-pine">
+      <form onSubmit={submit} noValidate className="w-full max-w-md rounded-3xl bg-white p-8 md:p-10">
+        <strong className="text-xl font-extrabold tracking-tight text-forest">OrchestrAI</strong>
+        <h1 className="mt-5 text-3xl font-bold tracking-tight">{creating ? "Create your account" : "Sign in"}</h1>
+        <p className="mt-2 text-soft">Ask a business question and get an answer with sources you can check.</p>
+        <label className="mt-7 block font-semibold">
           Email
-          <input className={`${inputClass} mt-1.5`} type="email" autoComplete="email" required
+          <input className={`${inputClass} mt-1.5 font-normal`} type="email" autoComplete="email" required
             value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        <label className="mt-4 block text-xs text-[#aeb7c5]">
+        <label className="mt-4 block font-semibold">
           Password
-          <input className={`${inputClass} mt-1.5`} type="password" required
+          <input className={`${inputClass} mt-1.5 font-normal`} type="password" required
             autoComplete={creating ? "new-password" : "current-password"}
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        {creating && <p className="mt-1.5 text-xs text-[#8c96a6]">At least 10 characters</p>}
+        {creating && <p className="mt-1.5 text-sm text-soft">At least 10 characters</p>}
         <div className="mt-4"><ErrorNote error={error} /></div>
-        <Button type="submit" kind="primary" busy={busy} className="mt-4 h-11 w-full text-sm">
+        <Button type="submit" kind="primary" busy={busy} className="mt-4 h-12 w-full text-base">
           {creating ? "Create account" : "Sign in"}
         </Button>
         <button type="button" onClick={() => { setCreating(!creating); setError(null); }}
-          className="mt-5 w-full text-center text-xs text-[#b5c8ff] hover:underline">
+          className="mt-5 w-full rounded text-center font-semibold text-forest underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-forest">
           {creating ? "I already have an account" : "Create an account"}
         </button>
       </form>

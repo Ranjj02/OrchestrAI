@@ -8,7 +8,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-BLUE = colors.HexColor("#1F4E79")
+GREEN = colors.HexColor("#0E5A47")
 SECTIONS = [
     ("Executive Summary", "executive_summary"),
     ("Market Analysis", "market_analysis"),
@@ -17,6 +17,7 @@ SECTIONS = [
     ("Risk Analysis", "risk_analysis"),
     ("Strategic Recommendation", "recommendation"),
 ]
+ANSWER = [("For", "reason_for"), ("Against", "reason_against"), ("Next step", "next_step")]
 LISTS = [
     ("Assumptions", "assumptions"),
     ("Open Questions", "unresolved_questions"),
@@ -35,8 +36,8 @@ class PDFService:
     def generate_report(job: Dict[str, Any], sources: List[Dict[str, Any]]) -> bytes:
         styles = getSampleStyleSheet()
         title = ParagraphStyle("ReportTitle", parent=styles["Heading1"], alignment=TA_CENTER,
-                               textColor=BLUE, fontSize=22, spaceAfter=20)
-        heading = ParagraphStyle("ReportHeading", parent=styles["Heading2"], textColor=BLUE,
+                               textColor=GREEN, fontSize=22, spaceAfter=20)
+        heading = ParagraphStyle("ReportHeading", parent=styles["Heading2"], textColor=GREEN,
                                  spaceBefore=12, spaceAfter=6)
         normal = styles["BodyText"]
         report = job["report"]
@@ -64,6 +65,10 @@ class PDFService:
                 "backed by sources, not the chance that the recommendation is right.",
             ))
 
+        if report.get("headline"):
+            story += [Paragraph(_text(report["headline"]), heading),
+                      Paragraph(_text(report.get("why", "")), normal)]
+            story += [fact(label, report[key]) for label, key in ANSWER if report.get(key)]
         for name, key in SECTIONS:
             if report.get(key):
                 story += [Paragraph(name, heading), Paragraph(_text(report[key]), normal)]
@@ -75,7 +80,7 @@ class PDFService:
             story.append(Paragraph("Sources", heading))
             for s in sources:
                 story.append(Paragraph(
-                    f"[{s['n']}] <a href={quoteattr(s['url'])} color='#1F4E79'>{_text(s['title'])}</a>, "
+                    f"[{s['n']}] <a href={quoteattr(s['url'])} color='#0E5A47'>{_text(s['title'])}</a>, "
                     f"{_text(s['publisher'])}, published {_text(s['published'] or 'date unknown')}, "
                     f"retrieved {s['retrieved_at']:%Y-%m-%d}", normal,
                 ))

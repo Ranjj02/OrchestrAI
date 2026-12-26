@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AppShell, PageHeading, SectionTitle } from "@/components/AppShell";
+import { AccountTabs, AppShell, PageHeading } from "@/components/AppShell";
 import { ErrorNote, Panel } from "@/components/bits";
 import { api } from "@/lib/api";
 import { duration } from "@/lib/format";
@@ -7,9 +7,9 @@ import { duration } from "@/lib/format";
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <Panel>
-      <div className="text-xs text-[#929baa]">{label}</div>
+      <div className="text-sm text-soft">{label}</div>
       <div className="mt-1.5 text-2xl font-semibold tracking-tight">{value}</div>
-      <div className="mt-1 text-xs text-[#8c96a6]">{detail}</div>
+      <div className="mt-1 text-sm text-soft">{detail}</div>
     </Panel>
   );
 }
@@ -23,11 +23,13 @@ export default function Analytics() {
 
   return (
     <AppShell>
-      <PageHeading title="Analytics" description="Calculated from your own research." />
+      <div className="mx-auto max-w-5xl">
+      <PageHeading title="Account and usage" />
+      <AccountTabs />
       <ErrorNote error={error} />
       {data && (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Metric label="Reports" value={String(reports)} detail={`${data.total} questions asked`} />
             <Metric label="Success rate" value={percent(data.success_rate)} detail={`${data.by_status.failed ?? 0} failed, ${data.failed_tasks} failed agent tasks`} />
             <Metric label="Average working time" value={duration(data.average_duration_ms)} detail="Per finished report" />
@@ -37,50 +39,51 @@ export default function Analytics() {
           </div>
           <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
             <Panel>
-              <SectionTitle>Questions per day</SectionTitle>
-              {data.over_time.length === 0 && <p className="py-10 text-center text-sm text-[#929baa]">No research yet.</p>}
+              <h2 className="text-lg font-bold">Questions per day</h2>
+              {data.over_time.length === 0 && <p className="py-10 text-center text-soft">No research yet.</p>}
               <div className="mt-5 flex h-48 items-stretch justify-start gap-1.5">
                 {data.over_time.map((d) => (
-                  <div key={d.date} title={`${d.date}: ${d.count}`} className="flex min-w-0 max-w-14 flex-1 flex-col justify-end text-center text-[11px] text-[#aeb7c5]">
+                  <div key={d.date} title={`${d.date}: ${d.count}`} className="flex min-w-0 max-w-14 flex-1 flex-col justify-end text-center text-sm text-soft">
                     <span className="tabular-nums">{d.count}</span>
-                    <div className="mt-1 rounded-t-sm bg-[#6b93f5]" style={{ height: `${(d.count / maxDay) * 80}%` }} />
+                    <div className="mt-1 rounded-t-md bg-forest" style={{ height: `${(d.count / maxDay) * 80}%` }} />
                   </div>
                 ))}
               </div>
               {data.over_time.length > 0 && (
-                <div className="mt-2 flex justify-between border-t border-[#303743] pt-2 text-xs text-[#8c96a6]">
+                <div className="mt-2 flex justify-between border-t border-line pt-2 text-sm text-soft">
                   <span>{data.over_time[0].date}</span>{data.over_time.length > 1 && <span>{data.over_time.at(-1)!.date}</span>}
                 </div>
               )}
             </Panel>
             <Panel>
-              <SectionTitle>Industries</SectionTitle>
+              <h2 className="text-lg font-bold">Industries</h2>
               <ul className="mt-4 space-y-3">
                 {data.industries.map((i) => (
-                  <li key={i.name} className="text-xs">
+                  <li key={i.name} className="text-sm">
                     <div className="flex justify-between"><span>{i.name}</span><span className="tabular-nums">{i.count}</span></div>
-                    <div className="mt-1 h-2 rounded bg-[#29313c]"><div className="h-full rounded bg-[#6b93f5]" style={{ width: `${(i.count / maxIndustry) * 100}%` }} /></div>
+                    <div className="mt-1 h-2 rounded bg-leaf"><div className="h-full rounded bg-forest" style={{ width: `${(i.count / maxIndustry) * 100}%` }} /></div>
                   </li>
                 ))}
               </ul>
             </Panel>
           </div>
           <Panel className="overflow-x-auto">
-            <SectionTitle>Agents</SectionTitle>
-            <table className="mt-2 w-full min-w-[420px] text-left text-sm">
-              <thead className="text-xs text-[#8c96a6]"><tr>{["Agent", "Tasks", "Failed", "Average time"].map((h) => <th key={h} className="py-2 font-normal">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-[#2a313b] tabular-nums">
+            <h2 className="text-lg font-bold">Agents</h2>
+            <table className="mt-2 w-full min-w-[420px] text-left">
+              <thead className="text-sm text-soft"><tr>{["Agent", "Tasks", "Failed", "Average time"].map((h) => <th key={h} className="py-2 font-medium">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-line tabular-nums">
                 {data.agents.map((a) => (
-                  <tr key={a.name}><td className="py-2.5 capitalize">{a.name}</td><td>{a.runs}</td><td className={a.failed ? "text-[#f2a7af]" : ""}>{a.failed}</td><td>{duration(a.average_ms)}</td></tr>
+                  <tr key={a.name}><td className="py-2.5 capitalize">{a.name}</td><td>{a.runs}</td><td className={a.failed ? "text-brick" : ""}>{a.failed}</td><td>{duration(a.average_ms)}</td></tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-3 border-t border-[#2a313b] pt-3 text-xs text-[#929baa]">
+            <p className="mt-3 border-t border-line pt-3 text-sm text-soft">
               {data.total_tokens.toLocaleString()} tokens in {data.total_calls.toLocaleString()} Gemini calls so far.
             </p>
           </Panel>
         </div>
       )}
+      </div>
     </AppShell>
   );
 }

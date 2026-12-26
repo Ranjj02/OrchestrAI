@@ -138,6 +138,12 @@ class ReportOutput(BaseModel):
     financial_analysis: str = ""
     risk_analysis: str = ""
     recommendation: Text
+    # The short answer at the top of the page, written last
+    headline: str = ""
+    why: str = ""
+    reason_for: str = ""
+    reason_against: str = ""
+    next_step: str = ""
     assumptions: List[str] = []
     unresolved_questions: List[str] = []
 

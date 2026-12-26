@@ -26,6 +26,7 @@ async def test_complete_run(research, llm):
     assert [t["status"] for t in job["tasks"]] == ["completed"] * 3
     # Made-up source numbers are removed everywhere
     assert job["report"]["executive_summary"] == "Yes, expand [1]."
+    assert job["report"]["why"] == "Demand is growing [1]."
     assert job["tasks"][0]["output"]["findings"][0]["source_ids"] == [1]
     # Only real web links are kept, once each
     assert [s["url"] for s in job["sources"]] == ["https://example.com/coffee"]

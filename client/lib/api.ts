@@ -62,6 +62,11 @@ export type Source = {
 
 export type ReportData = {
   executive_summary: string;
+  headline?: string;
+  why?: string;
+  reason_for?: string;
+  reason_against?: string;
+  next_step?: string;
   market_analysis?: string;
   competitor_landscape?: string;
   financial_analysis?: string;

@@ -47,14 +47,15 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        orchestr: {
-          ink: "#0b0f14",
-          panel: "#171c23",
-          raised: "#1b2028",
-          line: "#303743",
-          blue: "#b5c8ff",
-          mint: "#5ee5b1",
-        },
+        // The palette. Use these names in pages, never hex values.
+        forest: { DEFAULT: "#0E5A47", deep: "#0A4536", light: "#1B6D58" },
+        honey: { DEFAULT: "#F4B740", light: "#F9CC6B", pale: "#FDF1D6", dark: "#7A4D00" },
+        mist: "#F3F7F4",
+        leaf: "#D9EBE2",
+        line: "#CFDED6",
+        pine: "#16302A",
+        soft: "#4C655D",
+        brick: { DEFAULT: "#9B2C2C", pale: "#FBE9E7" },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
@@ -67,8 +68,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["DM Sans", "sans-serif"],
-        mono: ["Space Mono", "monospace"],
+        sans: ["Manrope", "sans-serif"],
       },
       borderRadius: {
         lg: "var(--radius)",

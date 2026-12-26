@@ -24,6 +24,7 @@ FINDINGS = {
 REPORT = {
     "executive_summary": "Yes, expand [1][77].", "market_analysis": "Growing [1].",
     "recommendation": "Expand carefully.",
+    "headline": "Yes, start small", "why": "Demand is growing [1][77].",
 }
 
 

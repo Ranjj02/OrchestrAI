@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AppShell, PageHeading, SectionTitle } from "@/components/AppShell";
+import { AccountTabs, AppShell, PageHeading } from "@/components/AppShell";
 import { Button, ErrorNote, inputClass, Panel } from "@/components/bits";
 import { toast } from "@/hooks/use-toast";
 import { api } from "@/lib/api";
@@ -30,18 +30,20 @@ export default function Settings() {
 
   return (
     <AppShell>
-      <PageHeading title="Settings" />
+      <div className="mx-auto max-w-5xl">
+      <PageHeading title="Account and usage" />
+      <AccountTabs />
       <div className="max-w-xl space-y-4">
         <Panel>
-          <SectionTitle>Account</SectionTitle>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <h2 className="text-lg font-bold">Account</h2>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <span className="break-all">{user?.email}</span>
             <Button onClick={() => api.logout().then(() => setUser(null)).catch(setError)}>Sign out</Button>
           </div>
         </Panel>
         <Panel>
-          <SectionTitle>Change password</SectionTitle>
-          <form onSubmit={save} className="mt-4 space-y-4 text-xs text-[#aeb7c5]">
+          <h2 className="text-lg font-bold">Change password</h2>
+          <form onSubmit={save} className="mt-4 space-y-4 font-medium">
             <label className="block">Current password
               <input className={`${inputClass} mt-1.5`} type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
             </label>
@@ -52,6 +54,7 @@ export default function Settings() {
             <Button type="submit" kind="primary" busy={busy}>Change password</Button>
           </form>
         </Panel>
+      </div>
       </div>
     </AppShell>
   );

@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 SECTIONS = (
     "executive_summary", "market_analysis", "competitor_landscape",
     "financial_analysis", "risk_analysis", "recommendation",
+    "headline", "why", "reason_for", "reason_against", "next_step",
 )
 
 

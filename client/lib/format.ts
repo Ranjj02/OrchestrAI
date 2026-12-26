@@ -1,17 +1,27 @@
-import type { JobStatus, JobSummary } from "./api";
+import type { AgentTask, JobStatus, JobSummary, ReportData } from "./api";
 
 export const STATUS_LABELS: Record<JobStatus, string> = {
   queued: "Queued",
-  running: "Running",
+  running: "Working on it",
   needs_clarification: "Needs your answer",
   awaiting_approval: "Approve plan",
-  completed: "Completed",
+  completed: "Ready",
   partial: "Partly complete",
   failed: "Failed",
   cancelled: "Cancelled",
 };
 
 export const isActive = (status: JobStatus) => status === "queued" || status === "running";
+
+export const shortDate = (at: string) => {
+  const date = new Date(at);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
+};
 
 export function duration(ms?: number | null): string {
   if (ms == null) return "—";
@@ -28,6 +38,13 @@ export function splitCitations(text: string): TextPart[] {
     const match = part.match(/^\[(\d+)\]$/);
     return match ? { source: Number(match[1]) } : { text: part };
   });
+}
+
+/** Numbers of the sources that the report or a finding refers to. */
+export function citedSources(report: ReportData, tasks: AgentTask[]): Set<number> {
+  const inText = JSON.stringify(report).matchAll(/\[(\d+)\]/g);
+  const inFindings = tasks.flatMap((t) => t.output?.findings.flatMap((f) => f.source_ids) ?? []);
+  return new Set([...[...inText].map((m) => Number(m[1])), ...inFindings]);
 }
 
 export function toCsv(items: JobSummary[]): string {

@@ -1,44 +1,99 @@
-import { FileText, Grid2X2, History as HistoryIcon, LineChart, Menu, Settings, Sparkles, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Menu, Plus, UserRound, X } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Link } from "react-router-dom";
-import { useAuth } from "@/lib/auth";
+import { Link, NavLink } from "react-router-dom";
+import { api } from "@/lib/api";
+import { isActive, shortDate, STATUS_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const navItems = [
-  { label: "Dashboard", icon: Grid2X2, to: "/" },
-  { label: "History", icon: HistoryIcon, to: "/history" },
-  { label: "Reports", icon: FileText, to: "/reports" },
-  { label: "Analytics", icon: LineChart, to: "/analytics" },
-];
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-honey";
+const row = `block rounded-xl px-3 py-2.5 transition hover:bg-forest-light ${focus}`;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const recent = useQuery({
+    queryKey: ["jobs", "recent"],
+    queryFn: () => api.list({ pageSize: 8 }),
+    refetchInterval: (q) => (q.state.data?.items.some((j) => isActive(j.status)) ? 5000 : false),
+  });
+
   return (
-    <div className="min-h-screen bg-[#0b0f14] text-[#edf1f8]">
-      <aside className={cn("fixed inset-y-0 left-0 z-30 flex w-[174px] flex-col border-r border-[#29303b] bg-[#151a21] transition-transform md:translate-x-0", mobileOpen ? "translate-x-0" : "-translate-x-full")}>
-        <div className="flex h-[62px] items-center border-b border-[#29303b] px-4">
-          <Link to="/" className="flex items-center gap-2.5" onClick={() => setMobileOpen(false)}>
-            <span className="grid h-7 w-7 place-items-center rounded-[3px] bg-[#b6c9ff] text-[#101722]"><Sparkles size={16} /></span>
-            <span><strong className="block text-[15px] tracking-[-.02em]">OrchestrAI</strong><small className="block text-[7px] uppercase tracking-[.12em] text-[#a5adbb]">Executive Terminal</small></span>
-          </Link>
-          <button aria-label="Close navigation" className="ml-auto md:hidden" onClick={() => setMobileOpen(false)}><X size={16} /></button>
+    <div className="min-h-screen bg-mist text-pine">
+      <aside className={cn(
+        "fixed inset-y-0 left-0 z-30 flex w-72 flex-col bg-forest px-4 py-6 text-white transition-[transform,visibility] md:visible md:translate-x-0",
+        !open && "invisible -translate-x-full",
+      )}>
+        <div className="mb-5 flex items-center justify-between px-3">
+          <Link to="/" onClick={close} className={`rounded text-xl font-extrabold tracking-tight ${focus}`}>OrchestrAI</Link>
+          <button aria-label="Close menu" className={`rounded p-1 md:hidden ${focus}`} onClick={close}><X size={22} /></button>
         </div>
-        <div className="px-2.5 pt-5"><Link to="/" onClick={() => setMobileOpen(false)} className="flex h-9 items-center justify-center gap-2 rounded-sm bg-[#b5c8ff] text-xs font-semibold text-[#111823] transition hover:bg-[#d1dcff]"><span>＋</span> New research</Link></div>
-        <nav className="mt-6 flex-1 px-2.5">
-          {navItems.map(({ label, icon: Icon, to }) => <NavLink key={label} to={to} onClick={() => setMobileOpen(false)} className={({ isActive }) => cn("mb-1 flex h-9 items-center gap-3 rounded-sm px-2.5 text-[13px] text-[#b7beca] transition hover:bg-[#232934] hover:text-white", isActive && "bg-[#282e3b] text-[#c8d5ff]")}><Icon size={14} strokeWidth={1.7} />{label}</NavLink>)}
+        <Link to="/" onClick={close}
+          className={`flex min-h-12 items-center justify-center gap-2 rounded-xl bg-honey font-bold text-pine transition hover:bg-honey-light ${focus}`}>
+          <Plus size={18} /> New question
+        </Link>
+        <nav aria-label="Your reports" className="mt-7 min-h-0 flex-1 overflow-y-auto">
+          <h2 className="px-3 pb-1 text-sm font-semibold text-leaf">Your reports</h2>
+          {recent.data?.items.length === 0 && <p className="px-3 py-2 text-sm text-leaf">Your reports will appear here.</p>}
+          <ul>
+            {recent.data?.items.map((job) => (
+              <li key={job.id}>
+                <NavLink to={`/reports/${job.id}`} onClick={close} className={({ isActive: here }) => cn(row, here && "bg-forest-deep")}>
+                  <span className="line-clamp-2 text-[15px] leading-snug">{job.query}</span>
+                  <span className={cn("mt-0.5 block text-sm", job.status === "completed" ? "text-leaf" : "text-honey-light")}>
+                    {shortDate(job.created_at)} · {STATUS_LABELS[job.status]}
+                  </span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+          {!!recent.data?.total && (
+            <NavLink end to="/reports" onClick={close}
+              className={({ isActive: here }) => cn(row, "mt-1 text-[15px] font-semibold", here && "bg-forest-deep")}>
+              See all {recent.data.total > 1 && recent.data.total}
+            </NavLink>
+          )}
         </nav>
-        <div className="border-t border-[#29303b] px-2.5 py-4"><NavLink to="/settings" className={({ isActive }) => cn("mb-2 flex items-center gap-3 px-2.5 text-[13px] text-[#b7beca]", isActive && "text-[#c8d5ff]")}><Settings size={14} /> Settings</NavLink></div>
+        <NavLink to="/settings" onClick={close}
+          className={({ isActive: here }) => cn(row, "mt-3 flex items-center gap-2.5 text-[15px]", here && "bg-forest-deep")}>
+          <UserRound size={18} /> Account and usage
+        </NavLink>
       </aside>
-      {mobileOpen && <button aria-label="Close navigation" className="fixed inset-0 z-20 bg-black/60 md:hidden" onClick={() => setMobileOpen(false)} />}
-      <div className="md:pl-[174px]">
-        <header className="flex h-[62px] items-center justify-between border-b border-[#29303b] px-4 md:px-5"><button aria-label="Open navigation" className="md:hidden" onClick={() => setMobileOpen(true)}><Menu size={18} /></button><Link to="/settings" className="ml-auto max-w-[60vw] truncate text-xs text-[#aeb7c5] hover:text-white">{user?.email}</Link></header>
-        <main className="mx-auto max-w-[1180px] px-4 py-6 md:px-5 md:py-7">{children}</main>
+      {open && <button aria-label="Close menu" className="fixed inset-0 z-20 bg-pine/50 md:hidden" onClick={close} />}
+      <div className="md:pl-72">
+        <header className="flex items-center gap-3 bg-forest px-4 py-3 text-white md:hidden">
+          <button aria-label="Open menu" className={`rounded p-1 ${focus}`} onClick={() => setOpen(true)}><Menu size={24} /></button>
+          <Link to="/" className="text-lg font-extrabold">OrchestrAI</Link>
+        </header>
+        <main className="px-4 py-8 md:px-10 md:py-10">{children}</main>
       </div>
     </div>
   );
 }
 
-export function PageHeading({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: string; children?: React.ReactNode }) { return <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div>{eyebrow && <div className="mb-2 text-[9px] uppercase tracking-[.18em] text-[#8c98ac]">{eyebrow}</div>}<h1 className="text-[27px] font-semibold tracking-[-.045em] text-[#f1f3f8] md:text-[32px]">{title}</h1>{description && <p className="mt-1.5 text-sm text-[#929baa]">{description}</p>}</div>{children}</div> }
+export function PageHeading({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
+  return (
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+        {description && <p className="mt-1 text-soft">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
 
-export function SectionTitle({ icon: Icon, children, action }: { icon?: React.ElementType; children: React.ReactNode; action?: React.ReactNode }) { return <div className="flex items-center justify-between border-b border-[#2c333e] pb-3"><h2 className="flex items-center gap-2 text-[14px] font-medium text-[#e6eaf1]">{Icon && <Icon size={14} className="text-[#b7c9ff]" />}{children}</h2>{action}</div> }
+/** Account and usage are one menu item with two pages. */
+export function AccountTabs() {
+  return (
+    <nav aria-label="Account" className="mb-6 flex gap-2">
+      {[["/settings", "Account"], ["/analytics", "Usage"]].map(([to, label]) => (
+        <NavLink key={to} to={to} className={({ isActive: here }) => cn(chipClass, here && chipOn)}>{label}</NavLink>
+      ))}
+    </nav>
+  );
+}
+
+export const chipClass =
+  "rounded-full border border-line bg-white px-4 py-2 text-[15px] font-medium text-pine transition hover:border-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
+export const chipOn = "border-forest bg-forest text-white";

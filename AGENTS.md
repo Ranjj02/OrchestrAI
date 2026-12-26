@@ -15,6 +15,8 @@ app everywhere else.
 - `client/`: React 18, React Router 6, TypeScript, TailwindCSS 3. Pages are in
   `client/pages/`, routes in `client/App.tsx`, API calls in `client/lib/api.ts`,
   UI components in `client/components/ui/`. Import alias: `@/*`.
+  Colours are named in `tailwind.config.ts` (forest, honey, mist...); do not write
+  hex values in pages.
 
 ## Commands
 
