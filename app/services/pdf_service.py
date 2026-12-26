@@ -1,139 +1,86 @@
 from io import BytesIO
+from typing import Any, Dict, List
+from xml.sax.saxutils import escape, quoteattr
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
-from reportlab.platypus import (
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-)
-from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+BLUE = colors.HexColor("#1F4E79")
+SECTIONS = [
+    ("Executive Summary", "executive_summary"),
+    ("Market Analysis", "market_analysis"),
+    ("Competitor Landscape", "competitor_landscape"),
+    ("Financial Analysis", "financial_analysis"),
+    ("Risk Analysis", "risk_analysis"),
+    ("Strategic Recommendation", "recommendation"),
+]
+LISTS = [
+    ("Assumptions", "assumptions"),
+    ("Open Questions", "unresolved_questions"),
+    ("Missing Research", "missing_work"),
+    ("Reviewer's Concerns", "reviewer_issues"),
+]
+
+
+def _text(value: Any) -> str:
+    # The built-in PDF fonts have no rupee sign
+    return escape(str(value).replace("₹", "INR ")).replace("\n", "<br/>")
 
 
 class PDFService:
-
     @staticmethod
-    def generate_report(report_document: dict) -> bytes:
-        buffer = BytesIO()
-
-        doc = SimpleDocTemplate(
-            buffer,
-            rightMargin=0.6 * inch,
-            leftMargin=0.6 * inch,
-            topMargin=0.7 * inch,
-            bottomMargin=0.7 * inch,
-        )
-
+    def generate_report(job: Dict[str, Any], sources: List[Dict[str, Any]]) -> bytes:
         styles = getSampleStyleSheet()
-
-        title_style = ParagraphStyle(
-            "Title",
-            parent=styles["Heading1"],
-            alignment=TA_CENTER,
-            textColor=colors.HexColor("#1F4E79"),
-            fontSize=22,
-            spaceAfter=20,
-        )
-
-        heading_style = ParagraphStyle(
-            "Heading",
-            parent=styles["Heading2"],
-            textColor=colors.HexColor("#1F4E79"),
-            spaceBefore=12,
-            spaceAfter=6,
-        )
-
+        title = ParagraphStyle("ReportTitle", parent=styles["Heading1"], alignment=TA_CENTER,
+                               textColor=BLUE, fontSize=22, spaceAfter=20)
+        heading = ParagraphStyle("ReportHeading", parent=styles["Heading2"], textColor=BLUE,
+                                 spaceBefore=12, spaceAfter=6)
         normal = styles["BodyText"]
+        report = job["report"]
 
-        story = []
+        def fact(label: str, value: Any) -> Paragraph:
+            return Paragraph(f"<b>{label}:</b> {_text(value)}", normal)
 
-        story.append(Paragraph("OrchestrAI", title_style))
-        story.append(
-            Paragraph(
-                "Executive Business Intelligence Report",
-                styles["Heading2"],
-            )
-        )
-
-        story.append(Spacer(1, 0.25 * inch))
-
-        story.append(
-            Paragraph(
-                f"<b>Research Question:</b> {report_document.get('query','')}",
-                normal,
-            )
-        )
-
-        story.append(
-            Paragraph(
-                f"<b>Status:</b> {report_document.get('status','')}",
-                normal,
-            )
-        )
-
-        story.append(
-            Paragraph(
-                f"<b>Generated:</b> {report_document.get('timestamp','')}",
-                normal,
-            )
-        )
-
-        report = (
-            report_document.get("result", {})
-            .get("report", {})
-        )
-
-        confidence = report.get("confidence")
-
-        if confidence is not None:
-            story.append(
-                Paragraph(
-                    f"<b>Confidence:</b> {confidence*100:.0f}%",
-                    normal,
-                )
-            )
-
-        story.append(Spacer(1, 0.3 * inch))
-
-        data = report.get("data", {})
-
-        sections = [
-            ("Executive Summary", "executive_summary"),
-            ("Market Analysis", "market_analysis"),
-            ("Competitor Landscape", "competitor_landscape"),
-            ("Risk Analysis", "risk_analysis"),
-            ("Strategic Recommendation", "recommendation"),
+        story: list = [
+            Paragraph("OrchestrAI", title),
+            Paragraph("Executive Business Intelligence Report", styles["Heading2"]),
+            Spacer(1, 0.2 * inch),
+            fact("Research question", job["query"]),
+            fact("Status", "Complete" if job["status"] == "completed" else "Partly complete"),
+            fact("Generated", f"{job.get('finished_at') or job['created_at']:%d %B %Y, %H:%M} UTC"),
         ]
+        evidence = job.get("evidence")
+        if evidence:
+            story.append(fact(
+                "Evidence score", f"{evidence['score']} of 100. This measures how well the report is "
+                "backed by sources, not the chance that the recommendation is right.",
+            ))
 
-        for title, key in sections:
+        for name, key in SECTIONS:
+            if report.get(key):
+                story += [Paragraph(name, heading), Paragraph(_text(report[key]), normal)]
+        for name, key in LISTS:
+            if report.get(key):
+                story.append(Paragraph(name, heading))
+                story += [Paragraph(f"&bull; {_text(item)}", normal) for item in report[key]]
+        if sources:
+            story.append(Paragraph("Sources", heading))
+            for s in sources:
+                story.append(Paragraph(
+                    f"[{s['n']}] <a href={quoteattr(s['url'])} color='#1F4E79'>{_text(s['title'])}</a>, "
+                    f"{_text(s['publisher'])}, published {_text(s['published'] or 'date unknown')}, "
+                    f"retrieved {s['retrieved_at']:%Y-%m-%d}", normal,
+                ))
+        story += [Spacer(1, 0.3 * inch),
+                  Paragraph("Generated by OrchestrAI. Check important facts before acting on them.",
+                            styles["Italic"])]
 
-            story.append(Paragraph(title, heading_style))
-
-            story.append(
-                Paragraph(
-                    data.get(key, "No information available."),
-                    normal,
-                )
-            )
-
-            story.append(Spacer(1, 0.15 * inch))
-
-        story.append(Spacer(1, 0.3 * inch))
-
-        story.append(
-            Paragraph(
-                "<b>Generated by OrchestrAI</b><br/>"
-                "AI-Powered Business Intelligence Platform",
-                styles["Italic"],
-            )
-        )
-
-        doc.build(story)
-
-        pdf = buffer.getvalue()
-
-        buffer.close()
-
-        return pdf
+        buffer = BytesIO()
+        SimpleDocTemplate(
+            buffer, title="OrchestrAI report", rightMargin=0.6 * inch, leftMargin=0.6 * inch,
+            topMargin=0.7 * inch, bottomMargin=0.7 * inch,
+        ).build(story)
+        return buffer.getvalue()

@@ -1,15 +1,16 @@
-from .base_agent import BaseAgent
+from .assessor import QueryAssessor
+from .critic_agent import CriticAgent
+from .follow_up_agent import FollowUpAgent
 from .planner_agent import PlannerAgent
-from .research_agent import ResearchAgent
-from .competitor_agent import CompetitorAgent
-from .risk_agent import RiskAgent
 from .report_agent import ReportAgent
+from .specialists import SPECIALISTS, SpecialistAgent
 
 __all__ = [
-    "BaseAgent",
+    "QueryAssessor",
+    "CriticAgent",
+    "FollowUpAgent",
     "PlannerAgent",
-    "ResearchAgent",
-    "CompetitorAgent",
-    "RiskAgent",
     "ReportAgent",
+    "SPECIALISTS",
+    "SpecialistAgent",
 ]

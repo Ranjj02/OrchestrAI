@@ -1,125 +1,223 @@
-export type ReportData = {
-  executive_summary?: string;
-  market_analysis?: string;
-  competitor_landscape?: string;
-  risk_analysis?: string;
-  recommendation?: string;
-  [key: string]: unknown;
-};
+export type JobStatus =
+  | "queued" | "running" | "needs_clarification" | "awaiting_approval"
+  | "completed" | "partial" | "failed" | "cancelled";
 
-export type Report = {
-  agent?: string;
-  status?: string;
-  summary?: string;
-  data?: ReportData;
-  confidence?: number;
-};
+export type User = { id: string; email: string; created_at?: string };
 
-export type ResearchResponse = {
-  query: string;
-  planner?: unknown;
-  research?: unknown[];
-  competitor?: unknown[];
-  risk?: unknown[];
-  report?: Report;
-  history_id?: string;
-};
-
-export type TrendPoint = {
-  date: string;
-  count: number;
-};
-
-export type IndustryPoint = {
-  name: string;
-  count: number;
-};
-
-export type AnalyticsResponse = {
-  total_reports: number;
-  completed_reports: number;
-  failed_reports: number;
-  success_rate: number;
-  average_confidence: number;
-  reports_over_time: TrendPoint[];
-  industry_distribution: IndustryPoint[];
-  agent_execution: Record<string, number>;
-};
-
-export type HistoryItem = {
+export type JobSummary = {
   id: string;
   query: string;
-  status: string;
-  timestamp: string;
+  status: JobStatus;
+  stage: string;
+  created_at: string;
+  duration_ms?: number;
+  error?: string | null;
+  evidence?: { score: number };
+  usage?: { total_tokens: number };
 };
-export type HistoryDetail = {
-  _id: string;
+
+export type JobPage = { items: JobSummary[]; total: number; page: number; page_size: number };
+
+export type Finding = { claim: string; source_ids: number[] };
+
+export type Scenario = {
+  name: string;
+  currency: string;
+  upfront_investment: number;
+  annual_revenue: number;
+  annual_cost: number;
+  annual_profit: number;
+  margin_percent: number | null;
+  payback_years: number | null;
+  basis: string;
+};
+
+export type AgentTask = {
+  id: string;
+  agent: string;
+  title: string;
+  description: string;
+  origin: "plan" | "gap";
+  status: "pending" | "running" | "completed" | "failed";
+  attempts: number;
+  duration_ms?: number;
+  error?: string | null;
+  output?: {
+    summary: string;
+    findings: Finding[];
+    searches: number;
+    scenarios?: Scenario[];
+  } | null;
+};
+
+export type Source = {
+  n: number;
+  url: string;
+  title: string;
+  publisher: string;
+  published: string | null;
+  retrieved_at: string;
+  evidence: string[];
+};
+
+export type ReportData = {
+  executive_summary: string;
+  market_analysis?: string;
+  competitor_landscape?: string;
+  financial_analysis?: string;
+  risk_analysis?: string;
+  recommendation?: string;
+  assumptions?: string[];
+  unresolved_questions?: string[];
+  missing_work?: string[];
+  reviewer_issues?: string[];
+};
+
+export type PlannedTask = { id: string; agent_type: string; title: string; description: string };
+
+export type FollowUp = {
+  question: string;
+  answer: string;
+  answered_from_report: boolean;
+  at: string;
+};
+
+/** What the live progress stream sends. */
+export type Progress = {
+  id: string;
+  status: JobStatus;
+  stage: string;
+  error?: string | null;
+  duration_ms?: number;
+  events: { at: string; message: string }[];
+  usage?: { total_tokens: number; calls: number; by_agent: Record<string, number> };
+  tasks: AgentTask[];
+};
+
+export type Job = Progress & {
   query: string;
-  status: string;
-  timestamp: string;
-  result: ResearchResponse;
+  original_query: string;
+  created_at: string;
+  finished_at?: string;
+  questions?: string[];
+  assumptions: string[];
+  plan?: { summary: string; tasks: PlannedTask[] } | null;
+  contradictions: { description: string; resolved: boolean }[];
+  memory?: { job_id: string; query: string; date: string }[];
+  report?: ReportData | null;
+  evidence?: {
+    score: number;
+    indicators: { name: string; value: number; weight: number; detail: string }[];
+  };
+  sources: Source[];
+  followups?: FollowUp[];
 };
 
-const API_BASE = "/api";
+export type Analytics = {
+  total: number;
+  by_status: Partial<Record<JobStatus, number>>;
+  success_rate: number | null;
+  average_duration_ms: number | null;
+  average_evidence_score: number | null;
+  total_tokens: number;
+  total_calls: number;
+  failed_tasks: number;
+  over_time: { date: string; count: number }[];
+  industries: { name: string; count: number }[];
+  agents: { name: string; runs: number; failed: number; average_ms: number | null }[];
+};
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  try {
-    const response = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    });
-    if (!response.ok) {
-      if (response.status === 429) throw new Error("The research service is at capacity. Please try again shortly.");
-      throw new Error("The research service is unavailable right now.");
-    }
-    return (await response.json()) as T;
-  } catch (error) {
-    if (error instanceof Error && error.message !== "Failed to fetch") throw error;
-    throw new Error("We couldn’t connect to the research service. Check that the backend is running and try again.");
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
   }
 }
 
+export const SIGNED_OUT = "orchestrai:signed-out";
+
+function errorMessage(body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  // FastAPI validation errors: [{ loc: ["body", "password"], msg }]
+  if (Array.isArray(detail) && detail[0]?.msg) {
+    const field = String(detail[0].loc?.at(-1) ?? "").replace(/_/g, " ");
+    const text = String(detail[0].msg).replace(/^Value error, /, "");
+    return field ? `${field[0].toUpperCase()}${field.slice(1)}: ${text}` : text;
+  }
+  return "Something went wrong. Please try again.";
+}
+
+async function send(path: string, method = "GET", body?: unknown, headers = {}): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Could not reach the server. Check that it is running and try again.");
+  }
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new Event(SIGNED_OUT));
+    }
+    throw new ApiError(response.status, errorMessage(await response.json().catch(() => null)));
+  }
+  return response;
+}
+
+async function request<T>(path: string, method = "GET", body?: unknown, headers = {}): Promise<T> {
+  const response = await send(path, method, body, headers);
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+type Started = { id: string; status: JobStatus };
+
 export const api = {
-  downloadReportPdf: async (id: string) => {
-    const response = await fetch(`${API_BASE}/history/${id}/pdf`);
+  me: () => request<User>("/auth/me"),
+  login: (email: string, password: string) =>
+    request<User>("/auth/login", "POST", { email, password }),
+  register: (email: string, password: string) =>
+    request<User & { imported_reports: number }>("/auth/register", "POST", { email, password }),
+  logout: () => request<void>("/auth/logout", "POST"),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("/auth/password", "POST", { current_password, new_password }),
 
-    if (!response.ok) {
-      throw new Error("Unable to download PDF.");
-    }
-
-    const blob = await response.blob();
-
-    const contentDisposition = response.headers.get("Content-Disposition");
-
-    let filename = "orchestrai-report.pdf";
-
-    if (contentDisposition) {
-      const match = contentDisposition.match(/filename="?([^"]+)"?/);
-
-      if (match?.[1]) {
-        filename = match[1];
-      }
-    }
-
-    const url = window.URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = filename;
-
-    document.body.appendChild(link);
-
-    link.click();
-
-    link.remove();
-
-    window.URL.revokeObjectURL(url);
+  start: (query: string, review_plan: boolean, key: string) =>
+    request<Started>("/research", "POST", { query, review_plan }, { "Idempotency-Key": key }),
+  list: (options: { page?: number; pageSize?: number; status?: string; search?: string } = {}) => {
+    const params = new URLSearchParams({
+      page: String(options.page ?? 1), page_size: String(options.pageSize ?? 20),
+    });
+    if (options.status) params.set("status", options.status);
+    if (options.search) params.set("search", options.search);
+    return request<JobPage>(`/research?${params}`);
   },
-  research: (query: string) => request<ResearchResponse>("/research", { method: "POST", body: JSON.stringify({ query }) }),
-  history: () => request<HistoryItem[]>("/history"),
-  analytics: () => request<AnalyticsResponse>("/analytics"),
-  historyDetail: (id: string) =>
-    request<HistoryDetail>(`/history/${id}`),
-  deleteHistory: (id: string) => request<void>(`/history/${id}`, { method: "DELETE" }),
+  job: (id: string) => request<Job>(`/research/${id}`),
+  clarify: (id: string, answer: string) =>
+    request<Started>(`/research/${id}/clarify`, "POST", { answer }),
+  decidePlan: (id: string, approved: boolean, feedback = "") =>
+    request<Started>(`/research/${id}/plan`, "POST", { approved, feedback }),
+  cancel: (id: string) => request<void>(`/research/${id}/cancel`, "POST"),
+  retry: (id: string) => request<Started>(`/research/${id}/retry`, "POST"),
+  ask: (id: string, question: string) =>
+    request<FollowUp>(`/research/${id}/ask`, "POST", { question }),
+  remove: (id: string) => request<void>(`/research/${id}`, "DELETE"),
+  analytics: () => request<Analytics>("/analytics"),
+
+  downloadPdf: async (id: string) => {
+    const response = await send(`/research/${id}/pdf`);
+    const name = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1];
+    saveFile(await response.blob(), name ?? "orchestrai-report.pdf");
+  },
 };
+
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}

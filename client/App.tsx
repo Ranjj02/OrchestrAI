@@ -8,23 +8,29 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
 import History from "./pages/History";
-import { ReportDetail, Settings } from "./pages/SecondaryPages";
-import { Analytics, Reports } from "./pages/ReportsAnalytics";
+import ReportDetail from "./pages/ReportDetail";
+import Analytics from "./pages/Analytics";
+import Settings from "./pages/Settings";
+import SignIn from "./pages/SignIn";
+import { AuthProvider } from "./lib/auth";
 import NotFound from "./pages/NotFound";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 5000 } },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <AuthProvider signIn={<SignIn />}>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/new-research" element={<Index />} />
-          <Route path="/history" element={<History />} />
-          <Route path="/reports" element={<Reports />} />
+          <Route path="/history" element={<History key="history" />} />
+          <Route path="/reports" element={<History key="reports" reportsOnly />} />
           <Route path="/reports/:id" element={<ReportDetail />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/settings" element={<Settings />} />
@@ -32,6 +38,7 @@ const App = () => (
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
+      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );

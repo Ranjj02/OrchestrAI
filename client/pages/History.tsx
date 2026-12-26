@@ -1,32 +1,119 @@
-import { CalendarDays, Download, Eye, Filter, Loader2, Search, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Download, Search, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { AppShell, PageHeading } from "@/components/AppShell";
-import { api, HistoryItem } from "@/lib/api";
+import { Button, ErrorNote, StatusBadge } from "@/components/bits";
+import { api, JobSummary, saveFile } from "@/lib/api";
+import { duration, isActive, toCsv } from "@/lib/format";
 
-const mockHistory: HistoryItem[] = [
-  { id: "demo-1", query: "Q3 Competitor Landscape Analysis: Telecom Infrastructure", status: "completed", timestamp: "2023-10-27T14:32:01Z" },
-  { id: "demo-2", query: "Predictive Modeling: Supply Chain Disruption Risk", status: "failed", timestamp: "2023-10-26T09:16:44Z" },
-  { id: "demo-3", query: "Sentiment Analysis: Product Launch Campaign", status: "partial", timestamp: "2023-10-25T18:02:10Z" },
-  { id: "demo-4", query: "M&A Target Identification: Renewable Energy", status: "completed", timestamp: "2023-10-24T11:45:22Z" },
+const FILTERS = [
+  ["", "All"], ["active", "In progress"], ["waiting", "Waiting for you"], ["completed", "Completed"],
+  ["partial", "Partly complete"], ["failed", "Failed"], ["cancelled", "Cancelled"],
 ];
+const PAGE_SIZE = 20;
 
-export default function History() {
-  const [items, setItems] = useState<HistoryItem[]>([]); const [search, setSearch] = useState(""); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const load = async () => { setLoading(true); try { setItems(await api.history()); setError(""); } catch (e) { setItems(mockHistory); setError(e instanceof Error ? "Showing sample telemetry while the backend is unavailable." : ""); } finally { setLoading(false); } }; useEffect(() => { load(); }, []); const filtered = useMemo(() => items.filter(item => item.query.toLowerCase().includes(search.toLowerCase())), [items, search]); const remove = async (id: string) => {
-    try {
-      await api.deleteHistory(id);
-      await load();
-    } catch {
-      setError("We couldn’t delete that report. Please try again.");
-    }
-  };  return <AppShell><PageHeading eyebrow="Workspace / History" title="Research History" description="Access, analyze, and retrieve past multi-agent research syntheses and market telemetry data."><div className="flex gap-2"><button className="flex h-8 items-center gap-2 border border-[#303743] px-3 text-[10px] text-[#cbd2df]"><Filter size={12} /> Status: All</button><button className="flex h-8 items-center gap-2 border border-[#303743] px-3 text-[10px] text-[#cbd2df]"><CalendarDays size={12} /> Last 30 Days</button></div></PageHeading><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div className="flex h-8 w-full max-w-xs items-center gap-2 border border-[#303743] bg-[#11161d] px-2.5 text-[#7d8797]"><Search size={13} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search research queries..." className="w-full bg-transparent text-[10px] text-white outline-none placeholder:text-[#657080]" /></div><button className="flex h-8 items-center gap-2 border border-[#303743] px-3 text-[10px] text-[#cbd2df]"><Download size={12} /> Export CSV</button></div>{error && <div className="mb-3 border border-[#665035] bg-[#2b2115] px-3 py-2 text-[10px] text-[#e5b66b]">{error}</div>}<div className="overflow-hidden rounded border border-[#303743] bg-[#171c23]"><div className="grid grid-cols-[110px_1fr_110px_100px_90px] gap-3 border-b border-[#303743] bg-[#1f242d] px-4 py-3 text-[9px] uppercase tracking-[.08em] text-[#858f9e]"><span>Date ↓</span><span>Research Query</span><span>Status</span><span>Confidence</span><span>Actions</span></div>{loading ? <div className="flex items-center justify-center gap-2 py-16 text-xs text-[#8e98a8]"><Loader2 size={14} className="animate-spin" /> Loading history...</div> : filtered.map(item => <div key={item.id} className="grid grid-cols-[110px_1fr_110px_100px_90px] items-center gap-3 border-b border-[#2a313b] px-4 py-3 last:border-0"><span className="text-[9px] text-[#aeb6c2]">{new Date(item.timestamp).toISOString().slice(0, 10)}<br /><span className="text-[#707b8b]">{new Date(item.timestamp).toISOString().slice(11, 16)} UTC</span></span><span className="min-w-0"><Link to={`/reports/${item.id}`} className="block truncate text-[10px] text-[#e0e5ee] hover:text-[#b7c9ff]">{item.query}</Link><span className="text-[9px] text-[#778292]">Sources: SEC Filings, Market Reports, Public Data</span></span><span className={`w-fit rounded-sm px-2 py-1 text-[8px] uppercase ${item.status === "completed" ? "bg-[#12342d] text-[#68d5ae]" : item.status === "failed" ? "bg-[#3b2025] text-[#ef9da6]" : "bg-[#3d301b] text-[#e6b45b]"}`}>● {item.status}</span><span className="text-[10px] text-[#cbd2df]">{item.status === "failed" ? "—" : item.status === "partial" ? "78.5%" : "94.2%"} <span className="text-[#5ccda6]">▰</span></span><span className="flex items-center gap-2 text-[#8f9aaa]"><Link to={`/reports/${item.id}`} aria-label="View report"><Eye size={14} /></Link><button aria-label="Delete report" onClick={() => {
-  if (window.confirm("Delete this report?")) {
-    remove(item.id);
-  }
-  }}><Trash2 size={14} /></button></span></div>)}{!loading && filtered.length === 0 && <div className="py-16 text-center text-xs text-[#818b9b]">No research matches your search.</div>}<div className="flex items-center justify-between border-t border-[#303743] px-4 py-3 text-[9px] text-[#7e8998]"><span>Showing {filtered.length} of {items.length}</span><span>
-    Last updated:{" "}
-    {new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}
-  </span></div></div></AppShell> }
+/** All research, or with reportsOnly just the jobs that produced a report. */
+export default function History({ reportsOnly = false }: { reportsOnly?: boolean }) {
+  const queries = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const status = reportsOnly ? "reports" : filter;
+
+  useEffect(() => {
+    const timer = setTimeout(() => { setSearch(typed); setPage(1); }, 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+
+  const jobs = useQuery({
+    queryKey: ["jobs", status, search, page],
+    queryFn: () => api.list({ page, pageSize: PAGE_SIZE, status, search }),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.data?.items.some((j) => isActive(j.status)) ? 5000 : false),
+  });
+  const remove = useMutation({
+    mutationFn: api.remove,
+    onSuccess: () => {
+      queries.invalidateQueries({ queryKey: ["jobs"] });
+      queries.invalidateQueries({ queryKey: ["analytics"] });
+    },
+  });
+  const exportCsv = useMutation({
+    mutationFn: async () => {
+      const items: JobSummary[] = [];
+      for (let p = 1; ; p++) {
+        const result = await api.list({ page: p, pageSize: 100, status, search });
+        items.push(...result.items);
+        if (items.length >= result.total || !result.items.length) break;
+      }
+      saveFile(new Blob(["\ufeff", toCsv(items)], { type: "text/csv" }), "orchestrai-research.csv");
+    },
+  });
+
+  const total = jobs.data?.total ?? 0;
+  const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
+  useEffect(() => { if (jobs.data && page > pages) setPage(pages); }, [jobs.data, page, pages]);
+
+  return (
+    <AppShell>
+      <PageHeading title={reportsOnly ? "Reports" : "Research history"}
+        description={reportsOnly ? "Research that produced a report." : "Everything you have asked, including unfinished research."}>
+        <Button busy={exportCsv.isPending} disabled={!total} onClick={() => exportCsv.mutate()}><Download size={14} /> Export CSV</Button>
+      </PageHeading>
+      <div className="mb-3 flex flex-wrap gap-3">
+        <label className="flex h-10 w-full max-w-sm items-center gap-2 rounded border border-[#303743] bg-[#11161d] px-3 text-[#8c96a6] focus-within:border-[#91aeff]">
+          <Search size={15} />
+          <input aria-label="Search questions" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)}
+            placeholder="Search questions" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-[#7e8898]" />
+        </label>
+        {!reportsOnly && (
+          <select aria-label="Status" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}
+            className="h-10 rounded border border-[#303743] bg-[#11161d] px-3 text-sm text-[#cbd2df]">
+            {FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="mb-3 space-y-2"><ErrorNote error={jobs.error} /><ErrorNote error={remove.error ?? exportCsv.error} /></div>
+      <div className="relative overflow-x-auto rounded border border-[#303743] bg-[#171c23]">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="bg-[#1f242d] text-xs text-[#929baa]">
+            <tr>{["Question", "Status", "Evidence", "Time", "Date", ""].map((h) => <th key={h} className="px-4 py-3 font-normal">{h || <span className="sr-only">Actions</span>}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-[#2a313b]">
+            {jobs.data?.items.map((job) => (
+              <tr key={job.id}>
+                <td className="max-w-[380px] px-4 py-3"><Link to={`/reports/${job.id}`} className="block truncate hover:text-[#b7c9ff] hover:underline">{job.query}</Link></td>
+                <td className="px-4"><StatusBadge status={job.status} /></td>
+                <td className="px-4 tabular-nums text-[#cbd2df]">{job.evidence ? `${job.evidence.score} / 100` : "—"}</td>
+                <td className="whitespace-nowrap px-4 tabular-nums text-[#aeb6c2]">{duration(job.duration_ms)}</td>
+                <td className="whitespace-nowrap px-4 text-[#aeb6c2]">{new Date(job.created_at).toLocaleDateString()}</td>
+                <td className="px-4">
+                  <button aria-label={`Delete "${job.query}"`} className="rounded p-1.5 text-[#929baa] hover:bg-[#2b1a1d] hover:text-[#f2a7af]"
+                    onClick={() => window.confirm("Delete this research and its report?") && remove.mutate(job.id)}>
+                    <Trash2 size={15} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {jobs.isLoading && <p className="py-14 text-center text-sm text-[#929baa]">Loading...</p>}
+        {jobs.data && total === 0 && (
+          <p className="py-14 text-center text-sm text-[#929baa]">{search || filter ? "Nothing matches." : "Nothing here yet."}</p>
+        )}
+      </div>
+      <div className="mt-3 flex items-center justify-between text-xs text-[#929baa]">
+        <span>{total} in total</span>
+        {pages > 1 && (
+          <span className="flex items-center gap-3">
+            <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+            Page {page} of {pages}
+            <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+          </span>
+        )}
+      </div>
+    </AppShell>
+  );
+}

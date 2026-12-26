@@ -1,18 +1,12 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.schemas.analytics_response import AnalyticsResponse
-from app.services.analytics_service import AnalyticsService
+from app.auth.service import current_user
+from app.services.analytics_service import get_analytics
 
 router = APIRouter()
 
 
-@router.get(
-    "/analytics",
-    response_model=AnalyticsResponse,
-    tags=["Analytics"],
-)
-async def get_analytics():
-    """
-    Return analytics calculated from research history.
-    """
-    return AnalyticsService.get_analytics()
+@router.get("/analytics", tags=["Analytics"])
+async def analytics(user=Depends(current_user)):
+    """Figures calculated from the signed-in user's own research."""
+    return await get_analytics(user["id"])

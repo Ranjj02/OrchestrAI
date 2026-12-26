@@ -1,9 +1,7 @@
 # OrchestrAI
 
-AI business research: several Gemini agents (planner, research, competitor,
-risk, report) work together to produce an executive report.
-
-The website and the API are one project and run on one port.
+Ask a business question. A team of AI agents plans the research, searches the
+web, looks for gaps in its own work, and writes a report with sources.
 
 ## What you need
 
@@ -19,29 +17,115 @@ python run.py
 ```
 
 The first run creates a `.env` file and stops. Add your `GEMINI_API_KEY` (and
-`MONGODB_URI` if you use Atlas) to it, then run the same command again. It
-installs everything, builds the website and starts the app:
+`MONGODB_URI` if you use Atlas), then check that everything is reachable:
 
-- Website: http://localhost:8000
-- API: http://localhost:8000/api
-- API docs: http://localhost:8000/docs
+```bash
+python run.py check
+```
 
-Set the `PORT` environment variable to use another port. Press Ctrl+C to stop.
+Start the app and open http://localhost:8000:
 
-If you had the older version with `backend/` and `frontend/` folders, your
-`backend/.env` is copied to `.env` automatically.
+```bash
+python run.py
+```
+
+Create an account on the first page. The **first** account receives all reports
+made before accounts existed, so create your own account before sharing the
+site. Later, set `ALLOW_REGISTRATION=false` in `.env` to stop new sign-ups.
+
+With Docker instead (it includes MongoDB), after creating `.env`:
+
+```bash
+docker compose up --build
+```
+
+## How a question is researched
+
+```
+question
+   |
+Assessor ---- too vague? ----> asks you, once
+   |
+Planner <---- Critic: missing, duplicate or irrelevant tasks?
+   |
+   +--------> you approve the plan (optional)
+   |
+Research, Competitor, Risk and Financial agents, in parallel
+   each one: search -> write findings -> enough evidence? -> search again
+   |
+Critic: gaps or contradictions? ----> adds tasks, once
+   |
+Report <----- Critic: does it answer the question, with evidence?
+   |
+report, sources and evidence score ----> follow-up questions
+```
+
+- **Every loop has a limit**, and each job has a time, call and token budget.
+  They are all in `app/config/settings.py` and can be set in `.env`.
+- **Agent output is validated** with the Pydantic models in
+  `app/schemas/agents.py`. An invalid answer goes back for correction.
+- **A failed task does not stop the job.** The report is marked as partly
+  complete and lists what is missing. "Retry failed tasks" runs only those.
+- **Jobs survive a restart.** Every step is saved in MongoDB, which is also the
+  job queue. An interrupted job continues after its last finished step.
+- **Citations are checked in code.** A source number that does not exist is
+  removed, and a finding without a source is labelled "No source".
+- **The evidence score** counts things: findings with a source, finished tasks,
+  different publishers, recent sources, open contradictions. It is not the
+  chance that the recommendation is right.
 
 ## Folders
 
 | Path | What it is |
 | --- | --- |
-| `app/` | Python API (FastAPI) and the AI agents |
+| `app/agents/` | Assessor, planner, critic, the four specialists, report writer |
+| `app/orchestrator/` | The workflow above |
+| `app/worker.py`, `app/jobs/` | Background worker, queue and checkpoints |
+| `app/services/llm.py` | All calls to Gemini: retries, limits, validation, search |
+| `app/auth/`, `app/api/` | Accounts and the API (documented at `/docs`) |
 | `client/` | Website (React) |
-| `public/` | Static files for the website |
-| `run.py` | Installs, builds and starts everything |
+| `tests/` | Backend tests |
 
-## Working on the website
+MongoDB collections: `users`, `sessions`, `research_jobs`, `agent_tasks`,
+`sources`, `audit_logs`, `search_cache` and `rate_limits`. The collection of the
+first version, `research_history`, is only read.
 
-For hot reload, keep `python run.py` running and, in a second terminal, run
-`npm run dev`, then open http://localhost:8080. API calls are forwarded to
-port 8000.
+## Development
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+```bash
+.venv/bin/python -m pytest
+```
+
+On Windows use `.venv\Scripts\` instead of `.venv/bin/`. The tests need MongoDB
+but no Gemini key, and they use a temporary database of their own.
+
+For hot reload of the website, keep `python run.py` running and, in a second
+terminal, run `npm run dev`, then open http://localhost:8080.
+
+## Putting it online
+
+- Serve it over HTTPS and set `COOKIE_SECURE=true`.
+- Behind a proxy, start uvicorn with `--proxy-headers` and
+  `--forwarded-allow-ips` set to the proxy, or all visitors share one login limit.
+- Set `METRICS_TOKEN` to enable Prometheus metrics at `/api/metrics`. Logs are
+  JSON lines with a request id and job id. `/api/ready` also checks MongoDB.
+- To scale, set `RUN_WORKER=false` for the web servers and run
+  `python -m app.worker` separately, as many times as you need. The Gemini rate
+  limit is per process.
+- Turn on backups in MongoDB, and test restoring one.
+- Read Google's terms for Grounding with Google Search. They have rules on
+  showing search suggestions and storing results. `SEARCH_CACHE_HOURS=0` turns
+  the search cache off.
+
+## Problems
+
+| Problem | What to do |
+| --- | --- |
+| "The database is not reachable", or an SSL handshake error with Atlas | In Atlas, open Network Access and allow your current IP address. Then run `python run.py check`. |
+| Rate limit or quota errors | Lower `LLM_REQUESTS_PER_MINUTE`, or check your Gemini plan. One question takes roughly 15 to 30 calls. |
+| Findings say "No source" | Web search was not available for your key, or no page supported the claim. |
+| Forgot a password | `python run.py reset-password you@example.com` |

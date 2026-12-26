@@ -5,6 +5,12 @@ app everywhere else.
 
 - `app/`: FastAPI backend. Add endpoints in `app/api/endpoints/` and register
   them in `app/api/router.py`; the `/api` prefix is added in `app/main.py`.
+  Every endpoint that touches user data depends on `current_user` and filters by
+  `user_id`.
+- `app/orchestrator/`: the research workflow. Save progress after every step, so
+  that a job can resume. Every loop needs a limit in `app/config/settings.py`.
+- `app/agents/`: one class per agent. Wrap user and web text with `data()`.
+- `app/services/llm.py`: the only place that calls Gemini.
 - `app/frontend.py`: serves `dist/spa`, with `index.html` for page routes.
 - `client/`: React 18, React Router 6, TypeScript, TailwindCSS 3. Pages are in
   `client/pages/`, routes in `client/App.tsx`, API calls in `client/lib/api.ts`,
@@ -18,4 +24,6 @@ pnpm dev         # Vite with hot reload on :8080, forwards /api to :8000
 pnpm build       # build the website into dist/spa
 pnpm typecheck
 pnpm test
+python -m pytest  # needs MongoDB; Gemini is faked in tests/fake_llm.py
+ruff check app tests scripts run.py
 ```

@@ -5,6 +5,9 @@ Start OrchestrAI: one command, one port.
 
 Installs what is missing, builds the website, then serves the website and the
 API together on http://localhost:8000 (set PORT to use another port).
+
+    python run.py check                  test the database, Gemini and web search
+    python run.py reset-password EMAIL   set a new password for an account
 """
 import os
 import shutil
@@ -66,11 +69,20 @@ def prepare_frontend():
 def main():
     prepare_env_file()
     prepare_backend()
+    if sys.argv[1:2] == ["check"]:
+        run(VENV_PYTHON, "-m", "scripts.check_setup")
+        return
+    if sys.argv[1:2] == ["reset-password"]:
+        run(VENV_PYTHON, "-m", "scripts.reset_password", *sys.argv[2:])
+        return
+    if len(sys.argv) > 1:
+        sys.exit(__doc__)
     prepare_frontend()
     port = os.getenv("PORT", "8000")
     print(f"\nOrchestrAI is starting on http://localhost:{port}\n", flush=True)
     try:
-        run(VENV_PYTHON, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", port)
+        run(VENV_PYTHON, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", port,
+            "--timeout-graceful-shutdown", "3")
     except KeyboardInterrupt:
         pass
 
