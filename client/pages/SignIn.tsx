@@ -15,6 +15,15 @@ export default function SignIn() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    // Shown on the page, because the browser's own hint disappears by itself
+    const form = event.currentTarget as HTMLFormElement;
+    if (!form.querySelector<HTMLInputElement>("input[type=email]")?.validity.valid) {
+      return setError(new Error("Enter a valid email address, such as name@example.com."));
+    }
+    if (!password) return setError(new Error("Enter your password."));
+    if (creating && password.length < 10) {
+      return setError(new Error(`The password needs at least 10 characters. Yours has ${password.length}.`));
+    }
     setBusy(true);
     setError(null);
     try {
@@ -38,7 +47,7 @@ export default function SignIn() {
 
   return (
     <main className="grid min-h-screen place-items-center bg-[#0b0f14] p-5 text-[#edf1f8]">
-      <form onSubmit={submit} className="w-full max-w-sm rounded border border-[#303743] bg-[#171c23] p-7">
+      <form onSubmit={submit} noValidate className="w-full max-w-sm rounded border border-[#303743] bg-[#171c23] p-7">
         <div className="flex items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded bg-[#b6c9ff] text-[#101722]"><Sparkles size={20} /></span>
           <strong className="text-lg tracking-tight">OrchestrAI</strong>
@@ -51,7 +60,7 @@ export default function SignIn() {
         </label>
         <label className="mt-4 block text-xs text-[#aeb7c5]">
           Password
-          <input className={`${inputClass} mt-1.5`} type="password" required minLength={10}
+          <input className={`${inputClass} mt-1.5`} type="password" required
             autoComplete={creating ? "new-password" : "current-password"}
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
