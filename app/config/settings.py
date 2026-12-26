@@ -24,13 +24,17 @@ class Settings(BaseSettings):
 
     # Gemini
     GEMINI_API_KEY: str = ""
-    MODEL_NAME: str = "gemini-flash-latest"
+    # The free plan allows far more requests a day for Flash-Lite than for Flash.
+    MODEL_NAME: str = "gemini-flash-lite-latest"
     # Cheaper model for assessing, critiquing and extracting. Empty = MODEL_NAME.
     FAST_MODEL_NAME: str = ""
+    # Take over while the first model is overloaded, slow or out of quota. Each
+    # model has its own quota. Separated by commas; empty = no other model.
+    FALLBACK_MODEL_NAMES: str = "gemini-flash-lite-latest,gemini-flash-latest"
     WEB_SEARCH_ENABLED: bool = True
     SEARCH_CACHE_HOURS: int = 24
-    LLM_TIMEOUT_SECONDS: float = 90
-    LLM_MAX_ATTEMPTS: int = 4
+    LLM_TIMEOUT_SECONDS: float = 60
+    LLM_MAX_ATTEMPTS: int = 5
     LLM_BACKOFF_SECONDS: float = 2
     LLM_MAX_CONCURRENCY: int = 4
     LLM_REQUESTS_PER_MINUTE: int = 10  # 0 = no limit

@@ -52,6 +52,11 @@ class PDFService:
             fact("Status", "Complete" if job["status"] == "completed" else "Partly complete"),
             fact("Generated", f"{job.get('finished_at') or job['created_at']:%d %B %Y, %H:%M} UTC"),
         ]
+        if not sources:
+            story.append(fact(
+                "Warning", "This report has no web sources. It comes from the AI model's general "
+                "knowledge, so facts and figures may be wrong or outdated.",
+            ))
         evidence = job.get("evidence")
         if evidence:
             story.append(fact(

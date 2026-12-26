@@ -112,6 +112,12 @@ function JobView({ id }: { id: string }) {
       {job.status === "needs_clarification" && <Clarify job={job} act={act} />}
       {job.status === "awaiting_approval" && <ApprovePlan job={job} act={act} />}
       {active && <Activity job={job} />}
+      {report && job.sources.length === 0 && (
+        <p role="note" className="rounded border border-[#665035] bg-[#2b2115] px-4 py-3 text-sm leading-6 text-[#ecbf6c]">
+          This report has no web sources. It comes from the AI model's general knowledge, so facts and figures may be
+          wrong or outdated. Check them before you rely on them.
+        </p>
+      )}
       {report && <Report job={job} report={report} />}
       {job.tasks.length > 0 && <Tasks tasks={job.tasks} />}
       {report && job.sources.length > 0 && <Sources job={job} />}

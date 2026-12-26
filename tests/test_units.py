@@ -119,3 +119,58 @@ async def test_reading_a_real_gemini_reply(monkeypatch):
     assert (result.text, result.input_tokens, result.output_tokens) == ("Demand grows.", 7, 5)
     assert result.web_sources == [{"url": "https://a.example/x", "title": "a.example"}]
     assert result.supports == [{"text": "Demand grows.", "sources": [0]}]
+
+
+async def test_an_overloaded_model_is_replaced(monkeypatch):
+    from app.services.llm import RawResponse, Usage
+
+    monkeypatch.setattr(settings, "MODEL_NAME", "busy")
+    monkeypatch.setattr(settings, "FALLBACK_MODEL_NAMES", "spare")
+    used = []
+
+    async def send(prompt, model, search):
+        used.append(model)
+        if model == "busy":
+            raise errors.APIError(503, {"error": {"code": 503, "message": "busy"}})
+        return RawResponse("ok")
+
+    llm = GeminiLLM()
+    monkeypatch.setattr(llm, "_send", send)
+    assert (await llm.call("x", "test", Usage())).text == "ok"
+    assert used == ["busy", "spare"]
+
+
+async def test_a_used_up_model_is_skipped_by_everyone(monkeypatch):
+    from app.services.llm import LLMError, RawResponse, Usage
+
+    monkeypatch.setattr(settings, "MODEL_NAME", "empty")
+    monkeypatch.setattr(settings, "FALLBACK_MODEL_NAMES", "spare")
+    used, spare_works = [], True
+
+    async def send(prompt, model, search):
+        used.append(model)
+        if model == "empty" or not spare_works:
+            raise errors.APIError(429, {"error": {"code": 429, "details": [{"retryDelay": "77606s"}]}})
+        return RawResponse("ok")
+
+    llm = GeminiLLM()
+    monkeypatch.setattr(llm, "_send", send)
+    await llm.call("x", "one", Usage())
+    await llm.call("x", "two", Usage())
+    assert used == ["empty", "spare", "spare"]
+    spare_works = False  # with nothing left it says so, instead of waiting for hours
+    with pytest.raises(LLMError, match="quota is used up"):
+        await llm.call("x", "three", Usage())
+
+
+async def test_missing_search_quota_is_not_retried(monkeypatch):
+    from app.services.llm import LLMError, Usage
+
+    async def send(*args):
+        raise errors.APIError(429, {"error": {"code": 429, "message": "quota"}})
+
+    llm, usage = GeminiLLM(), Usage()
+    monkeypatch.setattr(llm, "_send", send)
+    with pytest.raises(LLMError):
+        await llm.call("x", "test", usage, search=True)
+    assert usage.calls == 1

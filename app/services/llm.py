@@ -133,6 +133,7 @@ class GeminiLLM:
         self._slots = asyncio.Semaphore(settings.LLM_MAX_CONCURRENCY)
         self._limiter = RateLimiter(settings.LLM_REQUESTS_PER_MINUTE)
         self._search_paused_until = 0.0
+        self._resting_until: Dict[str, float] = {}
 
     # --- one request ------------------------------------------------------
 
@@ -203,19 +204,41 @@ class GeminiLLM:
 
     @staticmethod
     def _delay(exc: Exception, attempt: int) -> float:
-        delay = min(settings.LLM_BACKOFF_SECONDS * 2 ** attempt, 60)
-        delay *= random.uniform(0.5, 1.0)
-        # Gemini says how long to wait when it rate-limits
+        """How long to leave this model alone."""
+        # Gemini says how long to wait when it rate-limits. For a daily limit
+        # that can be many hours.
         match = re.search(r"retryDelay\W+(\d+(?:\.\d+)?)s", str(exc))
-        return max(delay, min(float(match.group(1)), 60)) if match else delay
+        delay = min(settings.LLM_BACKOFF_SECONDS * 2 ** attempt, 60) * random.uniform(0.5, 1.0)
+        return max(delay, float(match.group(1))) if match else delay
+
+    async def _choose_model(self, models: List[str]) -> str:
+        """
+        The first model that is not resting. What one agent learns about a
+        model is shared, so the others do not run into the same problem.
+        """
+        def rest(model: str) -> float:
+            return self._resting_until.get(model, 0) - time.monotonic()
+
+        model = next((m for m in models if rest(m) <= 0), None) or min(models, key=rest)
+        wait = rest(model)
+        if wait > 120:
+            raise LLMError(
+                "The Gemini quota is used up. Try again tomorrow, or use a paid plan or another model."
+            )
+        if wait > 0:
+            await asyncio.sleep(wait)
+        return model
 
     async def call(
         self, prompt: str, agent: str, usage: Usage,
         search: bool = False, fast: bool = False, essential: bool = False,
     ) -> RawResponse:
-        model = (settings.FAST_MODEL_NAME if fast else "") or settings.MODEL_NAME
+        first = (settings.FAST_MODEL_NAME if fast else "") or settings.MODEL_NAME
+        others = (name.strip() for name in settings.FALLBACK_MODEL_NAMES.split(","))
+        models = list(dict.fromkeys(m for m in (first, *others) if m))
         for attempt in range(settings.LLM_MAX_ATTEMPTS):
             usage.check(essential)
+            model = await self._choose_model(models)
             try:
                 async with self._slots:
                     await self._limiter.wait()
@@ -225,11 +248,19 @@ class GeminiLLM:
             except Exception as exc:
                 LLM_CALLS.labels(agent, "error").inc()
                 retryable, error = self._classify(exc)
-                if not retryable or attempt + 1 == settings.LLM_MAX_ATTEMPTS:
+                if search and getattr(exc, "code", None) == 429:
+                    # Search has a separate quota: the model itself is fine
+                    raise error from exc
+                if not retryable:
                     raise error from exc
                 delay = self._delay(exc, attempt)
-                logger.warning("%s: %s Retrying in %.1fs", agent, error, delay)
-                await asyncio.sleep(delay)
+                # Keep the longest rest: a slower call must not shorten a daily limit
+                self._resting_until[model] = max(
+                    self._resting_until.get(model, 0), time.monotonic() + delay
+                )
+                logger.warning("%s: %s: %s Resting it for %.0fs", agent, model, error, delay)
+                if attempt + 1 == settings.LLM_MAX_ATTEMPTS:
+                    raise error from exc
                 continue
             LLM_CALLS.labels(agent, "ok").inc()
             LLM_TOKENS.labels("input").inc(response.input_tokens)

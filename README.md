@@ -126,6 +126,6 @@ terminal, run `npm run dev`, then open http://localhost:8080.
 | Problem | What to do |
 | --- | --- |
 | "The database is not reachable", or an SSL handshake error with Atlas | In Atlas, open Network Access and allow your current IP address. Then run `python run.py check`. |
-| Rate limit or quota errors | Lower `LLM_REQUESTS_PER_MINUTE`, or check your Gemini plan. One question takes roughly 15 to 30 calls. |
-| Findings say "No source" | Web search was not available for your key, or no page supported the claim. |
+| Rate limit or quota errors | Use `MODEL_NAME=gemini-flash-lite-latest`. The free plan allows only about 20 requests a day for `gemini-flash-latest`, and one question takes roughly 15 to 30. |
+| Findings say "No source" | Web search was not available for your key, or no page supported the claim. Some free plans have no web search quota. `python run.py check` tells you. |
 | Forgot a password | `python run.py reset-password you@example.com` |
