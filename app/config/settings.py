@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     TAVILY_API_KEY: str = ""
     SEARCH_QUERIES_PER_ROUND: int = 2  # each one costs 1 Tavily credit
     SEARCH_RESULTS_PER_QUERY: int = 5
+    # Blogs, social media and upload sites, where anyone can write anything.
+    # Never searched with Tavily, and hardly trusted if they turn up elsewhere.
+    EXCLUDED_DOMAINS: str = (
+        "linkedin.com,medium.com,quora.com,reddit.com,facebook.com,instagram.com,x.com,twitter.com,"
+        "youtube.com,pinterest.com,tiktok.com,slideshare.net,scribd.com,blogspot.com,wordpress.com,"
+        "substack.com,tumblr.com,issuu.com,coursehero.com,brainly.in"
+    )
     SEARCH_CACHE_HOURS: int = 24
     LLM_TIMEOUT_SECONDS: float = 60
     LLM_MAX_ATTEMPTS: int = 5
@@ -58,6 +65,15 @@ class Settings(BaseSettings):
     JOB_TIMEOUT_SECONDS: float = 1200
     JOB_MAX_CALLS: int = 60
     JOB_MAX_TOKENS: int = 600_000
+
+    # Files that users add
+    MAX_FILE_MB: int = 10
+    MAX_FILES_PER_USER: int = 20
+    MAX_FILES_PER_JOB: int = 5
+    MAX_FILE_PAGES: int = 200
+    MAX_FILE_ROWS: int = 5000
+    MAX_FILE_CHARS: int = 300_000
+    FILE_PARTS_PER_TASK: int = 8  # how much of the files one agent reads
 
     # Background worker
     RUN_WORKER: bool = True  # False = run "python -m app.worker" separately

@@ -42,6 +42,7 @@ def test_json_is_found_inside_markdown():
 def test_scenario_metrics():
     base = {"upfront_investment": 100, "annual_revenue": 80, "annual_cost": 60}
     assert scenario_metrics(base) == {
+        "annual_revenue": 80, "annual_cost": 60,
         "annual_profit": 20, "margin_percent": 25.0, "payback_years": 5.0}
     assert scenario_metrics({**base, "annual_cost": 90})["payback_years"] is None
     assert scenario_metrics({**base, "annual_revenue": 0})["margin_percent"] is None

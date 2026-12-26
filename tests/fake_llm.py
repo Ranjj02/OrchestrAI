@@ -38,6 +38,7 @@ class FakeLLM(GeminiLLM):
             "ResearchOutput": FINDINGS, "CompetitorOutput": FINDINGS,
             "RiskOutput": FINDINGS, "FinancialOutput": FINDINGS,
             "GapAnalysis": {"sufficient": True},
+            "FactCheck": {"checks": []},
             "ReportOutput": REPORT,
             "ReportReview": {"approved": True},
             "FollowUpAnswer": {"answer": "Because of demand [1]."},
@@ -74,6 +75,8 @@ class FakeLLM(GeminiLLM):
                      {"url": "javascript:alert(1)", "title": "bad"}],
                     [{"text": "Demand is growing", "sources": [0]}],
                 )
+            if isinstance(reply, RawResponse):
+                return reply
             text = reply if isinstance(reply, str) else json.dumps(reply or {"notes": "Memory"})
             return RawResponse(text, 10, 5)
         finally:

@@ -16,6 +16,7 @@ from app.config import settings
 from app.database import db, now
 from app.jobs import store
 from app.schemas import AskRequest, ClarifyRequest, PlanDecision, ResearchRequest
+from app.services.evidence import usable
 from app.services.llm import LLMError, Usage
 from app.services.pdf_service import PDFService
 from app.services.sources import SourceRegistry, clean_citations
@@ -62,6 +63,11 @@ async def _requeue(job: Dict[str, Any], fields: Dict[str, Any], event: str) -> D
     return {"id": str(job["_id"]), "status": store.QUEUED}
 
 
+async def _profile(user: Dict[str, Any]) -> Dict[str, str]:
+    stored = await db["users"].find_one({"_id": ObjectId(user["id"])}, {"profile": 1})
+    return {k: v for k, v in (stored.get("profile") or {}).items() if v}
+
+
 @router.post("", status_code=202)
 async def start(
     body: ResearchRequest, user=Depends(current_user),
@@ -76,8 +82,16 @@ async def start(
     if existing:
         return {"id": str(existing["_id"]), "status": existing["status"]}
 
+    file_ids = list(dict.fromkeys(body.file_ids))
+    if file_ids and await db["files"].count_documents({
+        "_id": {"$in": [ObjectId(i) for i in file_ids if ObjectId.is_valid(i)]}, "user_id": user["id"],
+    }) != len(file_ids):
+        raise HTTPException(404, "One of the files no longer exists.")
     await _check_quota(user)
-    job = store.new_job(user["id"], query, body.review_plan, idempotency_key)
+    job = store.new_job(
+        user["id"], query, body.review_plan, idempotency_key, file_ids=file_ids,
+        profile=await _profile(user) if body.use_profile else {},
+    )
     try:
         await db["research_jobs"].insert_one(job)
     except DuplicateKeyError:
@@ -221,6 +235,28 @@ async def retry(job_id: str, user=Depends(current_user)):
     return await _requeue(job, {"usage": usage.to_dict(), "imported": False}, "You retried the research")
 
 
+@router.post("/{job_id}/recheck", status_code=202)
+async def recheck(job_id: str, user=Depends(current_user)):
+    """Research the same question again and say what changed. The old report is kept."""
+    old = await _job(job_id, user)
+    if not old.get("report") or old["status"] in store.ACTIVE:
+        raise HTTPException(409, "The report is not ready yet.")
+    running = await db["research_jobs"].find_one(
+        {"user_id": user["id"], "previous_id": job_id, "status": {"$in": store.ACTIVE}}
+    )
+    if running:
+        return {"id": str(running["_id"]), "status": running["status"]}
+    await _check_quota(user)
+    job = store.new_job(
+        user["id"], old["query"], False, None, previous_id=job_id,
+        original_query=old["original_query"], file_ids=old.get("file_ids", []),
+        profile=await _profile(user) if old.get("profile") else {},
+        **({"clarification": old["clarification"]} if old.get("clarification") else {}),
+    )
+    await db["research_jobs"].insert_one(job)
+    return {"id": str(job["_id"]), "status": job["status"]}
+
+
 @router.post("/{job_id}/ask")
 async def ask(job_id: str, body: AskRequest, request: Request, user=Depends(current_user)):
     """Ask a question about a finished report."""
@@ -230,7 +266,7 @@ async def ask(job_id: str, body: AskRequest, request: Request, user=Depends(curr
     await rate_limit(f"ask:{user['id']}", 60, 3600, "Too many questions. Try again later.")
     sources = SourceRegistry(await store.get_sources(job["_id"]))
     results = [
-        {"agent": t["agent"], "title": t["title"], **t["output"]}
+        {"agent": t["agent"], "title": t["title"], **usable(t["output"])}
         for t in await store.get_tasks(job["_id"]) if t["status"] == "completed"
     ]
     followups = job.get("followups", [])

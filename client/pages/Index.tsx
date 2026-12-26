@@ -1,13 +1,15 @@
+import { Paperclip } from "lucide-react";
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
 import { Button, ErrorNote } from "@/components/bits";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FilePicker } from "@/components/FilePicker";
 import { api } from "@/lib/api";
 
 const EXAMPLES = [
   "Should Starbucks expand into Tier-2 cities in India?",
-  "Who competes with Zepto in quick grocery delivery in India?",
+  "Indore, Jaipur or Kochi: which city is best for a new café?",
   "Is the electric scooter market in India still growing?",
 ];
 
@@ -17,6 +19,11 @@ export default function Home() {
   const box = useRef<HTMLTextAreaElement>(null);
   const [query, setQuery] = useState("");
   const [reviewPlan, setReviewPlan] = useState(false);
+  const [useProfile, setUseProfile] = useState(true);
+  const [fileIds, setFileIds] = useState<string[]>([]);
+  const [showFiles, setShowFiles] = useState(false);
+  const profile = useQuery({ queryKey: ["profile"], queryFn: api.profile });
+  const hasProfile = Object.values(profile.data ?? {}).some(Boolean);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   // The same key for a repeated click, so that it cannot start two jobs
@@ -33,7 +40,9 @@ export default function Home() {
     setBusy(true);
     setError(null);
     try {
-      const job = await api.start(query.trim(), reviewPlan, key.current);
+      const job = await api.start({
+        query: query.trim(), review_plan: reviewPlan, use_profile: useProfile, file_ids: fileIds,
+      }, key.current);
       queries.invalidateQueries({ queryKey: ["jobs"] });
       navigate(`/reports/${job.id}`);
     } catch (e) {
@@ -58,13 +67,20 @@ export default function Home() {
             }}
             className="block w-full resize-none bg-transparent text-lg outline-none placeholder:text-soft" />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-            <label className="flex cursor-pointer items-center gap-2.5 text-[15px] text-soft">
-              <input type="checkbox" checked={reviewPlan} onChange={(e) => setReviewPlan(e.target.checked)} className="h-5 w-5 accent-forest" />
-              Show me the plan first
-            </label>
+            <button type="button" aria-expanded={showFiles} onClick={() => setShowFiles(!showFiles)}
+              className="flex items-center gap-2 rounded text-[15px] font-semibold text-forest hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest">
+              <Paperclip size={18} /> {fileIds.length ? `${fileIds.length} file${fileIds.length > 1 ? "s" : ""} added` : "Add your own files"}
+            </button>
             <Button type="submit" kind="primary" busy={busy} className="h-12 px-6 text-base">Start research</Button>
           </div>
+          {showFiles && <FilePicker chosen={fileIds} onChange={setFileIds} />}
         </form>
+        <div className="mt-4 flex flex-wrap gap-x-7 gap-y-3 text-[15px] text-soft">
+          <Check checked={reviewPlan} onChange={setReviewPlan}>Show me the plan first</Check>
+          {hasProfile
+            ? <Check checked={useProfile} onChange={setUseProfile}>Use my business details</Check>
+            : profile.data && <Link to="/business" className="font-semibold text-forest underline underline-offset-4">Add your business details for better advice</Link>}
+        </div>
         <div className="mt-4"><ErrorNote error={error} /></div>
         <h2 className="mt-8 font-semibold text-soft">Or start with an example</h2>
         <ul className="mt-1 divide-y divide-line">
@@ -79,5 +95,14 @@ export default function Home() {
         </ul>
       </div>
     </AppShell>
+  );
+}
+
+function Check({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-forest" />
+      {children}
+    </label>
   );
 }

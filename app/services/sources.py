@@ -1,11 +1,12 @@
 import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlsplit
 
 from app.database import now
 from app.services.llm import RawResponse
+from app.services.source_quality import KINDS, classify
 
 
 class SourceRegistry:
@@ -37,7 +38,7 @@ class SourceRegistry:
                     host = title  # unresolved redirect: the title is the site
                 source = {
                     "n": len(self.items) + 1, "url": url, "title": title, "publisher": host,
-                    "published": None, "retrieved_at": now(), "evidence": [],
+                    "published": None, "retrieved_at": now(), "evidence": [], "kind": classify(host),
                 }
                 self.items.append(source)
                 self._by_url[url] = source
@@ -54,12 +55,28 @@ class SourceRegistry:
             for n in cited:
                 evidence = self.items[n - 1]["evidence"]
                 if len(evidence) < 5 and support["text"] not in evidence:
-                    evidence.append(support["text"][:500])
+                    evidence.append(support["text"][:1500])
 
         notes = response.text
         if lines:
             notes += "\n\nStatements backed by a source:\n" + "\n".join(lines)
         return notes
+
+    def add_files(self, parts: List[Dict[str, Any]]) -> str:
+        """Register parts of the user's files, each as its own source."""
+        lines = []
+        for part in parts:
+            source = self._by_url.get(part["key"])
+            if source is None:
+                source = {
+                    "n": len(self.items) + 1, "url": part["key"], "title": part["title"],
+                    "publisher": part["file"], "published": None, "retrieved_at": now(),
+                    "evidence": [part["text"]], "kind": "file",
+                }
+                self.items.append(source)
+                self._by_url[part["key"]] = source
+            lines.append(f"[{source['n']}] {part['title']}:\n{part['text']}")
+        return "From files the user supplied:\n" + "\n\n".join(lines)
 
     def set_dates(self, dates: Dict[int, str]) -> None:
         for n, date in dates.items():
@@ -67,10 +84,12 @@ class SourceRegistry:
                 if int(date[:4]) <= now().year:
                     self.items[n - 1]["published"] = date
 
-    def listing(self) -> str:
+    def listing(self, only: Optional[Set[int]] = None) -> str:
         return "\n".join(
-            f"[{s['n']}] {s['title']} ({s['publisher']}, published {s['published'] or 'unknown'})"
-            for s in self.items
+            f"[{s['n']}] {s['title']} ({s['publisher']}, "
+            f"{KINDS[s.get('kind') or classify(s['publisher'])][1]}, "
+            f"published {s['published'] or 'unknown'})"
+            for s in self.items if only is None or s["n"] in only
         ) or "None. No web sources were found."
 
 
@@ -99,3 +118,13 @@ def clean_citations(text: str, valid: set[int]) -> str:
 
     return re.sub(r"\s*\[\d+(?:\s*,\s*\d+)*\]",
                   lambda m: (" " if m.group(0)[0].isspace() and fix(m) else "") + fix(m), text)
+
+
+def cited_numbers(text: str) -> set[int]:
+    return {int(n) for group in re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", text) for n in group.split(",")}
+
+
+def cited_sentences(text: str) -> List[str]:
+    """The sentences that carry a citation, exactly as they are in the text."""
+    parts = re.split(r"(?<=[.!?])(?<!Rs\.)(?<!No\.)(?<!vs\.)\s+(?=[^\s\[a-z])|\n+", text)
+    return list(dict.fromkeys(p for p in parts if cited_numbers(p)))

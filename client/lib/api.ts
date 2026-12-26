@@ -18,7 +18,17 @@ export type JobSummary = {
 
 export type JobPage = { items: JobSummary[]; total: number; page: number; page_size: number };
 
-export type Finding = { claim: string; source_ids: number[] };
+export type Finding = { claim: string; source_ids: number[]; checked?: boolean; rejected?: string };
+
+export type BusinessProfile = Record<"name" | "industry" | "location" | "size" | "budget" | "goals", string>;
+
+export type UserFile = { id: string; name: string; size: number; created_at: string };
+
+export type Comparison = {
+  options: string[];
+  rows: { criterion: string; values: string[]; best: string }[];
+  winner: string;
+};
 
 export type Scenario = {
   name: string;
@@ -26,6 +36,9 @@ export type Scenario = {
   upfront_investment: number;
   annual_revenue: number;
   annual_cost: number;
+  price_per_sale?: number | null;
+  sales_per_year?: number | null;
+  costs?: { name: string; annual_amount: number }[];
   annual_profit: number;
   margin_percent: number | null;
   payback_years: number | null;
@@ -57,6 +70,7 @@ export type Source = {
   publisher: string;
   published: string | null;
   retrieved_at: string;
+  kind?: "official" | "news" | "web" | "social" | "file";
   evidence: string[];
 };
 
@@ -67,6 +81,9 @@ export type ReportData = {
   reason_for?: string;
   reason_against?: string;
   next_step?: string;
+  comparison?: Comparison;
+  what_changed?: string[];
+  rejected_claims?: { claim: string; problem: string }[];
   market_analysis?: string;
   competitor_landscape?: string;
   financial_analysis?: string;
@@ -104,6 +121,7 @@ export type Job = Progress & {
   original_query: string;
   created_at: string;
   finished_at?: string;
+  previous_id?: string;
   questions?: string[];
   assumptions: string[];
   plan?: { summary: string; tasks: PlannedTask[] } | null;
@@ -157,8 +175,8 @@ async function send(path: string, method = "GET", body?: unknown, headers = {}):
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { ...(body !== undefined && !(body instanceof FormData) && { "Content-Type": "application/json" }), ...headers },
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "Could not reach the server. Check that it is running and try again.");
@@ -189,8 +207,18 @@ export const api = {
   changePassword: (current_password: string, new_password: string) =>
     request<void>("/auth/password", "POST", { current_password, new_password }),
 
-  start: (query: string, review_plan: boolean, key: string) =>
-    request<Started>("/research", "POST", { query, review_plan }, { "Idempotency-Key": key }),
+  profile: () => request<BusinessProfile>("/profile"),
+  saveProfile: (profile: BusinessProfile) => request<BusinessProfile>("/profile", "PUT", profile),
+  files: () => request<UserFile[]>("/files"),
+  addFile: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<UserFile>("/files", "POST", form);
+  },
+  removeFile: (id: string) => request<void>(`/files/${id}`, "DELETE"),
+
+  start: (body: { query: string; review_plan: boolean; use_profile: boolean; file_ids: string[] }, key: string) =>
+    request<Started>("/research", "POST", body, { "Idempotency-Key": key }),
   list: (options: { page?: number; pageSize?: number; status?: string; search?: string } = {}) => {
     const params = new URLSearchParams({
       page: String(options.page ?? 1), page_size: String(options.pageSize ?? 20),
@@ -206,6 +234,7 @@ export const api = {
     request<Started>(`/research/${id}/plan`, "POST", { approved, feedback }),
   cancel: (id: string) => request<void>(`/research/${id}/cancel`, "POST"),
   retry: (id: string) => request<Started>(`/research/${id}/retry`, "POST"),
+  recheck: (id: string) => request<Started>(`/research/${id}/recheck`, "POST"),
   ask: (id: string, question: string) =>
     request<FollowUp>(`/research/${id}/ask`, "POST", { question }),
   remove: (id: string) => request<void>(`/research/${id}`, "DELETE"),

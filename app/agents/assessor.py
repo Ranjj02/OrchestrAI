@@ -26,6 +26,8 @@ Choose a verdict:
 - "needs_clarification": essential information is missing. List questions.
 {rule}
 Also name the industry in one or two words, for example "Automotive".
+If the user wants to choose between 2 to 5 options that they name, such as "Indore, Jaipur or
+Kochi?", list them in "options". Otherwise leave it empty.
 
 {data("request", query)}""",
             Assessment, self.name, usage, fast=True,
@@ -33,4 +35,6 @@ Also name the industry in one or two words, for example "Automotive".
         if result.verdict == "needs_clarification" and (clarified or not result.questions):
             result.verdict = "proceed_with_assumptions"
         result.questions = result.questions[:2]
+        options = list(dict.fromkeys(o.strip() for o in result.options if o.strip()))
+        result.options = options if 2 <= len(options) <= 5 else []
         return result

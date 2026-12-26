@@ -1,7 +1,18 @@
 # OrchestrAI
 
 Ask a business question. A team of AI agents plans the research, searches the
-web, looks for gaps in its own work, and writes a report with sources.
+web, checks its facts, looks for gaps in its own work, and writes a report with
+sources.
+
+- **My business**: fill in your industry, city, size, budget and goals once.
+  Questions about "we" or "our" then get advice that fits you.
+- **My files**: add PDF, Excel, CSV or text files. Agents read them next to the
+  web and cite them. Their text goes to Gemini, and on its free plan Google may
+  use it to improve its products, so do not add private files.
+- **Compare options**: "Indore, Jaipur or Kochi?" gives a table and a winner.
+- **Try your own numbers**: change rent, price or sales in the Money tab and see
+  profit and payback at once.
+- **Check again**: research an old question again and see what changed.
 
 ## What you need
 
@@ -54,9 +65,13 @@ Planner <---- Critic: missing, duplicate or irrelevant tasks?
 Research, Competitor, Risk and Financial agents, in parallel
    each one: search -> write findings -> enough evidence? -> search again
    |
-Critic: gaps or contradictions? ----> adds tasks, once
+Fact Checker: does each cited source really say that? removes claims that fail
+   |
+Critic: gaps or contradictions? ----> adds tasks, once (checked too)
    |
 Report <----- Critic: does it answer the question, with evidence?
+   |
+Fact Checker: removes citations that do not support their sentence
    |
 report, sources and evidence score ----> follow-up questions
 ```
@@ -71,15 +86,19 @@ report, sources and evidence score ----> follow-up questions
   job queue. An interrupted job continues after its last finished step.
 - **Citations are checked in code.** A source number that does not exist is
   removed, and a finding without a source is labelled "No source".
-- **The evidence score** counts things: findings with a source, finished tasks,
-  different publishers, recent sources, open contradictions. It is not the
+- **Sources are ranked in code** (`app/services/source_quality.py`): official
+  sites, established news and your own files count most. Blogs and social media
+  are left out of the web search. Change `EXCLUDED_DOMAINS` in `.env` to adjust it.
+- **The evidence score** counts things: findings with a source, the kind of
+  sources, findings confirmed by a second publisher, finished tasks, recent
+  sources, open contradictions. It is not the
   chance that the recommendation is right.
 
 ## Folders
 
 | Path | What it is |
 | --- | --- |
-| `app/agents/` | Assessor, planner, critic, the four specialists, report writer |
+| `app/agents/` | Assessor, planner, critic, the four specialists, fact checker, report writer |
 | `app/orchestrator/` | The workflow above |
 | `app/worker.py`, `app/jobs/` | Background worker, queue and checkpoints |
 | `app/services/llm.py` | All calls to Gemini: retries, limits, validation, search |
@@ -88,7 +107,7 @@ report, sources and evidence score ----> follow-up questions
 | `tests/` | Backend tests |
 
 MongoDB collections: `users`, `sessions`, `research_jobs`, `agent_tasks`,
-`sources`, `audit_logs`, `search_cache` and `rate_limits`. The collection of the
+`sources`, `files`, `audit_logs`, `search_cache` and `rate_limits`. The collection of the
 first version, `research_history`, is only read.
 
 ## Development

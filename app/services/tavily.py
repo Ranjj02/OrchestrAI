@@ -2,16 +2,22 @@
 import asyncio
 import logging
 from typing import Any, Dict, List
+from urllib.parse import urlsplit
 
 import httpx
 
 from app.config import settings
+from app.services.source_quality import classify, excluded_domains
 
 logger = logging.getLogger(__name__)
 
 URL = "https://api.tavily.com/search"
 MAX_QUERY = 380  # characters
 MAX_EXCERPT = 1500
+
+
+def _unwanted(url: str) -> bool:
+    return classify(urlsplit(url).hostname or "") == "social"
 
 
 class SearchUnavailable(Exception):
@@ -46,7 +52,7 @@ class Tavily:
                 continue
             for item in results:
                 url, content = item.get("url"), " ".join((item.get("content") or "").split())
-                if url and content and url not in pages:
+                if url and content and url not in pages and not _unwanted(url):
                     pages[url] = {
                         "url": url,
                         "title": item.get("title") or "",
@@ -65,7 +71,8 @@ class Tavily:
                     URL,
                     headers={"Authorization": f"Bearer {settings.TAVILY_API_KEY}"},
                     json={"query": query[:MAX_QUERY], "search_depth": "basic",
-                          "max_results": settings.SEARCH_RESULTS_PER_QUERY},
+                          "max_results": settings.SEARCH_RESULTS_PER_QUERY,
+                          "exclude_domains": excluded_domains()},
                 )
             except httpx.TransportError:
                 error = SearchUnavailable("Could not reach Tavily.", 60)

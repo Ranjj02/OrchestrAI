@@ -9,6 +9,7 @@ from app.schemas.agents import (
     RiskOutput,
     SpecialistOutput,
 )
+from app.services.files import FileLibrary
 from app.services.llm import Usage
 from app.services.sources import SourceRegistry
 
@@ -24,7 +25,7 @@ class SpecialistAgent(BaseAgent):
 
     async def run(
         self, query: str, task: Dict[str, Any], context: List[Dict[str, Any]],
-        sources: SourceRegistry, usage: Usage, cache_scope: str,
+        sources: SourceRegistry, usage: Usage, cache_scope: str, files: FileLibrary | None = None,
     ) -> Dict[str, Any]:
         brief = (
             data("overall_question", query)
@@ -34,6 +35,9 @@ class SpecialistAgent(BaseAgent):
             brief += "\nResults of earlier tasks you can build on:\n" + data("context", context)
 
         notes: List[str] = []
+        if files and files.parts:
+            about = f"{query} {task['title']} {task['description']}"
+            notes.append(sources.add_files(files.find(about)))
         focus = ""
         searches = 0
         while True:
@@ -67,8 +71,11 @@ class SpecialistAgent(BaseAgent):
         return await self.llm.structured(
             f"""{self.role} {today()} {UNTRUSTED}
 Write up the task using only the notes. One finding is one checkable claim. In source_ids give the
-numbers of the sources whose text directly supports it, and leave it empty for your own estimate or for
-anything no source supports. In source_dates give publication dates that the notes state.
+numbers of the sources whose text directly supports it, and leave it empty for your own estimate or
+for anything no source supports. A page about a different company, product or place does not support a
+claim about this one. Prefer official, news and the user's own sources to other websites, and name
+two independent sources for an important number if you can. In source_dates give publication dates
+that the notes state.
 {judge}
 
 {brief}
@@ -111,7 +118,9 @@ class FinancialAgent(SpecialistAgent):
     role = (
         "You are a financial analyst who judges feasibility. Where the notes allow it, give up to 3 "
         "scenarios with estimated amounts in full units, not millions. Do not calculate profit or "
-        "payback, because that is done for you."
+        "payback, because that is done for you. If the notes allow it, also fill in price_per_sale and "
+        "sales_per_year, and split the yearly cost into its main items under costs, such as Rent and "
+        "Staff."
     )
     output = FinancialOutput
 
@@ -124,9 +133,14 @@ class FinancialAgent(SpecialistAgent):
 
 def scenario_metrics(scenario: Dict[str, Any]) -> Dict[str, Any]:
     """Arithmetic is done in code, because language models get it wrong."""
-    revenue = scenario["annual_revenue"]
-    profit = revenue - scenario["annual_cost"]
+    price, sales = scenario.get("price_per_sale"), scenario.get("sales_per_year")
+    costs = scenario.get("costs")
+    revenue = round(price * sales, 2) if price and sales else scenario["annual_revenue"]
+    cost = round(sum(c["annual_amount"] for c in costs), 2) if costs else scenario["annual_cost"]
+    profit = revenue - cost
     return {
+        "annual_revenue": revenue,
+        "annual_cost": cost,
         "annual_profit": round(profit, 2),
         "margin_percent": round(profit / revenue * 100, 1) if revenue else None,
         "payback_years": (

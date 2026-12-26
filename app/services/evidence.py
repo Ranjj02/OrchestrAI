@@ -1,9 +1,18 @@
 from typing import Any, Dict, List
 
+from app.services.source_quality import trust
 from app.services.sources import is_recent
 
 # name, weight
-WEIGHTS = {"coverage": 40, "completeness": 25, "diversity": 15, "freshness": 10, "consistency": 10}
+WEIGHTS = {
+    "coverage": 30, "quality": 25, "completeness": 15, "agreement": 10, "consistency": 10,
+    "variety": 5, "freshness": 5,
+}
+
+
+def usable(output: Dict[str, Any]) -> Dict[str, Any]:
+    """An agent's result without the claims that the fact checker rejected."""
+    return {**output, "findings": [f for f in output["findings"] if not f.get("rejected")]}
 
 
 def evidence_score(
@@ -15,24 +24,37 @@ def evidence_score(
     It is not the probability that the recommendation is right.
     """
     done = [t for t in tasks if t["status"] == "completed"]
-    findings = [f for t in done for f in t["output"]["findings"]]
+    findings = [f for t in done for f in usable(t["output"])["findings"]]
     sourced = sum(1 for f in findings if f["source_ids"])
     cited = {n for f in findings for n in f["source_ids"]}
     used = [s for s in sources if s["n"] in cited]
     publishers = {s["publisher"] for s in used}
+    good = sum(1 for s in used if trust(s) >= 0.9)
+    publisher_of = {s["n"]: s["publisher"] for s in sources}
+    agreed = sum(
+        1 for f in findings if len({publisher_of.get(n) for n in f["source_ids"]}) >= 2
+    )
     recent = sum(1 for s in used if is_recent(s["published"]))
     open_conflicts = sum(1 for c in contradictions if not c["resolved"])
 
     parts = {
         "coverage": (
             sourced / len(findings) if findings else 0,
-            f"{sourced} of {len(findings)} findings are backed by a web source",
+            f"{sourced} of {len(findings)} findings are backed by a source",
+        ),
+        "quality": (
+            sum(trust(s) for s in used) / len(used) if used else 0,
+            f"{good} of {len(used)} cited sources are official, established news or your own files",
         ),
         "completeness": (
             len(done) / len(tasks) if tasks else 0,
             f"{len(done)} of {len(tasks)} research tasks were completed",
         ),
-        "diversity": (
+        "agreement": (
+            agreed / sourced if sourced else 0,
+            f"{agreed} of {sourced} sourced findings are confirmed by a second publisher",
+        ),
+        "variety": (
             min(len(publishers) / 6, 1),
             f"{len(publishers)} different publishers were cited",
         ),

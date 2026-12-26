@@ -30,7 +30,9 @@ class LeaseLost(Exception):
     """Another worker owns this job now, or it was deleted."""
 
 
-def new_job(user_id: str, query: str, review_plan: bool, key: Optional[str]) -> Dict[str, Any]:
+def new_job(
+    user_id: str, query: str, review_plan: bool, key: Optional[str], **extra: Any
+) -> Dict[str, Any]:
     at = now()
     job = {
         "user_id": user_id,
@@ -48,6 +50,7 @@ def new_job(user_id: str, query: str, review_plan: bool, key: Optional[str]) -> 
         "created_at": at,
         "queued_at": at,
         "updated_at": at,
+        **extra,
     }
     if key:
         job["idempotency_key"] = key
@@ -153,6 +156,22 @@ async def save_sources(job: Dict[str, Any], sources: List[Dict[str, Any]]) -> No
             )
             for s in sources
         ])
+
+
+async def get_files(job: Dict[str, Any]) -> List[Dict[str, Any]]:
+    ids = [ObjectId(i) for i in job.get("file_ids", [])]
+    return await db["files"].find({"_id": {"$in": ids}, "user_id": job["user_id"]}).to_list()
+
+
+async def earlier_report(job: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The report that this job checks again, in short."""
+    old = job.get("previous_id") and await db["research_jobs"].find_one(
+        {"_id": ObjectId(job["previous_id"]), "user_id": job["user_id"]}
+    )
+    if not old or not old.get("report"):
+        return None
+    keys = ("headline", "why", "executive_summary", "financial_analysis", "recommendation")
+    return {"date": f"{old['created_at']:%Y-%m-%d}", **{k: old["report"].get(k, "") for k in keys}}
 
 
 async def related_reports(job: Dict[str, Any], limit: int = 2) -> List[Dict[str, Any]]:

@@ -11,9 +11,13 @@ app everywhere else.
   that a job can resume. Every loop needs a limit in `app/config/settings.py`.
 - `app/agents/`: one class per agent. Wrap user and web text with `data()`.
 - `app/services/llm.py`: the only place that calls Gemini.
+- `app/services/source_quality.py`: which sites are trusted, and how much.
+- `app/services/files.py`: text from uploaded files. Only the text is stored.
 - `app/frontend.py`: serves `dist/spa`, with `index.html` for page routes.
 - `client/`: React 18, React Router 6, TypeScript, TailwindCSS 3. Pages are in
   `client/pages/`, routes in `client/App.tsx`, API calls in `client/lib/api.ts`,
+  scenario arithmetic in `client/lib/scenario.ts` (keep it equal to
+  `scenario_metrics` in `app/agents/specialists.py`),
   UI components in `client/components/ui/`. Import alias: `@/*`.
   Colours are named in `tailwind.config.ts` (forest, honey, mist...); do not write
   hex values in pages.

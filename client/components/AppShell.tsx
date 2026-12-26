@@ -54,9 +54,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </NavLink>
           )}
         </nav>
-        <NavLink to="/settings" onClick={close}
+        <NavLink to="/business" onClick={close}
           className={({ isActive: here }) => cn(row, "mt-3 flex items-center gap-2.5 text-[15px]", here && "bg-forest-deep")}>
-          <UserRound size={18} /> Account and usage
+          <UserRound size={18} /> My business and account
         </NavLink>
       </aside>
       {open && <button aria-label="Close menu" className="fixed inset-0 z-20 bg-pine/50 md:hidden" onClick={close} />}
@@ -83,11 +83,11 @@ export function PageHeading({ title, description, children }: { title: string; d
   );
 }
 
-/** Account and usage are one menu item with two pages. */
+/** Account and usage are one menu item with a few pages. */
 export function AccountTabs() {
   return (
-    <nav aria-label="Account" className="mb-6 flex gap-2">
-      {[["/settings", "Account"], ["/analytics", "Usage"]].map(([to, label]) => (
+    <nav aria-label="Account" className="mb-6 flex flex-wrap gap-2">
+      {[["/business", "My business"], ["/files", "My files"], ["/analytics", "Usage"], ["/settings", "Account"]].map(([to, label]) => (
         <NavLink key={to} to={to} className={({ isActive: here }) => cn(chipClass, here && chipOn)}>{label}</NavLink>
       ))}
     </nav>

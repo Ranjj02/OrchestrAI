@@ -103,5 +103,6 @@ async def ensure_indexes() -> None:
 
     await db["agent_tasks"].create_index([("job_id", ASCENDING), ("order", ASCENDING)])
     await db["agent_tasks"].create_index("user_id")
+    await db["files"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
     await db["sources"].create_index([("job_id", ASCENDING), ("n", ASCENDING)])
     await db["audit_logs"].create_index([("user_id", ASCENDING), ("at", DESCENDING)])

@@ -52,7 +52,8 @@ tasks whose results the new task needs. Do not repeat work that is already done.
         review = await self.llm.structured(
             f"""You review a business report before it is delivered. {UNTRUSTED}
 Check that it answers the question, that the recommendation follows from the findings, that facts
-are in the findings and carry the right citation, that assumptions are labelled as such, and that
+are in the findings and carry the right citation, that estimates and assumptions are labelled as
+such, that a reason against is given, and that
 contradictions and missing work are not hidden. List only issues that must be fixed.
 
 {data("question", query)}

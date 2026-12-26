@@ -6,7 +6,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
 
 GREEN = colors.HexColor("#0E5A47")
 SECTIONS = [
@@ -29,6 +29,26 @@ LISTS = [
 def _text(value: Any) -> str:
     # The built-in PDF fonts have no rupee sign
     return escape(str(value).replace("₹", "INR ")).replace("\n", "<br/>")
+
+
+def _comparison(comparison: Dict[str, Any], styles) -> Table:
+    small = ParagraphStyle("Cell", parent=styles["BodyText"], fontSize=8.5, leading=11)
+
+    def cell(value: str, bold: bool = False) -> Paragraph:
+        return Paragraph(f"<b>{_text(value)}</b>" if bold else _text(value), small)
+
+    options, winner = comparison["options"], comparison["winner"]
+    rows = [[cell("")] + [cell(o + (" (best overall)" if o == winner else ""), True) for o in options]]
+    for row in comparison["rows"]:
+        rows.append([cell(row["criterion"], True)] + [
+            cell(v, o == row["best"]) for o, v in zip(options, row["values"], strict=True)
+        ])
+    width = 7 * inch / (len(options) + 1)
+    table = Table(rows, colWidths=[width] * (len(options) + 1), repeatRows=1)
+    table.setStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CFDED6")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D9EBE2")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP")])
+    return table
 
 
 class PDFService:
@@ -69,6 +89,11 @@ class PDFService:
             story += [Paragraph(_text(report["headline"]), heading),
                       Paragraph(_text(report.get("why", "")), normal)]
             story += [fact(label, report[key]) for label, key in ANSWER if report.get(key)]
+        if report.get("comparison"):
+            story += [Paragraph("Comparison", heading), _comparison(report["comparison"], styles)]
+        if report.get("what_changed"):
+            story.append(Paragraph("What Changed Since the Last Report", heading))
+            story += [Paragraph(f"&bull; {_text(c)}", normal) for c in report["what_changed"]]
         for name, key in SECTIONS:
             if report.get(key):
                 story += [Paragraph(name, heading), Paragraph(_text(report[key]), normal)]
@@ -79,6 +104,9 @@ class PDFService:
         if sources:
             story.append(Paragraph("Sources", heading))
             for s in sources:
+                if s.get("kind") == "file":
+                    story.append(Paragraph(f"[{s['n']}] {_text(s['title'])} (your file)", normal))
+                    continue
                 story.append(Paragraph(
                     f"[{s['n']}] <a href={quoteattr(s['url'])} color='#0E5A47'>{_text(s['title'])}</a>, "
                     f"{_text(s['publisher'])}, published {_text(s['published'] or 'date unknown')}, "

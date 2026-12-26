@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Circle, Copy, Download, Loader2, RotateCcw, Square, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Copy, Download, Loader2, RefreshCw, RotateCcw, Square, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { AppShell, chipClass, chipOn } from "@/components/AppShell";
 import { Button, CitedText, ErrorNote, inputClass, Panel, StatusBadge } from "@/components/bits";
+import { Calculator } from "@/components/Calculator";
 import { toast } from "@/hooks/use-toast";
-import { AgentTask, api, Job, ReportData, Source } from "@/lib/api";
+import { AgentTask, api, Comparison, Job, ReportData, Source } from "@/lib/api";
 import { citedSources, duration, isActive } from "@/lib/format";
 import { useJob } from "@/lib/useJob";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,15 @@ function JobView({ id }: { id: string }) {
   };
   const act = useMutation({ mutationFn: (action: () => Promise<unknown>) => action(), onSettled: refresh });
 
+  const navigate = useNavigate();
+  const recheck = useMutation({
+    mutationFn: () => api.recheck(id),
+    onSuccess: (job) => {
+      queries.invalidateQueries({ queryKey: ["jobs"] });
+      navigate(`/reports/${job.id}`);
+    },
+  });
+
   if (isLoading) return <p className="py-20 text-center text-soft">Loading...</p>;
   if (!job) {
     return (
@@ -72,13 +82,18 @@ function JobView({ id }: { id: string }) {
           <Download size={16} /> Download PDF
         </Button>
       )}
+      {report && (
+        <Button busy={recheck.isPending} onClick={() => recheck.mutate()}>
+          <RefreshCw size={16} /> Check again for changes
+        </Button>
+      )}
     </div>
   );
 
   return (
     <div className="space-y-7">
       <Bubble>{job.query}</Bubble>
-      <ErrorNote error={act.error} />
+      <ErrorNote error={act.error ?? recheck.error} />
       {(job.status === "failed" || job.status === "cancelled") && (
         <div className="space-y-3">
           <h1 className="text-2xl font-bold tracking-tight">{job.status === "failed" ? "This research did not finish" : "You cancelled this research"}</h1>
@@ -99,8 +114,13 @@ async function copyReport(job: Job, report: ReportData) {
   const short = [report.headline, report.why, ...ANSWER.filter(([k]) => report[k]).map(([k, name]) => `${name}: ${report[k]}`)];
   const long = [...SECTIONS.map(([k, , name]) => [k, name] as const), ["recommendation", "Recommendation"] as const]
     .filter(([k]) => report[k]).map(([k, name]) => `${name}\n${report[k]}`);
-  const sources = job.sources.map((s) => `[${s.n}] ${s.title}: ${s.url}`).join("\n");
-  const parts = [job.query, short.filter(Boolean).join("\n"), ...long, sources && `Sources\n${sources}`];
+  const sources = job.sources.map((s) => `[${s.n}] ${s.title}${s.kind === "file" ? " (your file)" : `: ${s.url}`}`).join("\n");
+  const c = report.comparison;
+  // Tabs between the columns, so that it can be pasted into a spreadsheet
+  const table = c && [["", ...c.options], ...c.rows.map((x) => [x.criterion, ...x.values])].map((x) => x.join("\t")).join("\n")
+    + (c.winner ? `\nBest overall: ${c.winner}` : "");
+  const changed = report.what_changed?.length && `What changed since the last report\n${report.what_changed.map((x) => `- ${x}`).join("\n")}`;
+  const parts = [job.query, short.filter(Boolean).join("\n"), table, changed, ...long, sources && `Sources\n${sources}`];
   try {
     await navigator.clipboard.writeText(parts.filter(Boolean).join("\n\n"));
     toast({ title: "Report copied" });
@@ -161,7 +181,7 @@ function ApprovePlan({ job, act }: { job: Job; act: Act }) {
 
 const STAGES: Record<string, string> = {
   queued: "Waiting to start", assessing: "Checking your question", planning: "Making a plan",
-  researching: "Searching for facts", checking_gaps: "Looking for anything missing",
+  researching: "Searching for facts", checking_facts: "Checking facts against their sources", checking_gaps: "Looking for anything missing",
   reporting: "Writing your report", reviewing: "Checking the report",
 };
 
@@ -207,6 +227,7 @@ function Answer({ job, report, children }: { job: Job; report: ReportData; child
   const sections = SECTIONS.filter(([k]) => report[k]);
   const [tab, setTab] = useState<string>("executive_summary");
   const [target, setTarget] = useState<{ n: number } | null>(null);
+  const scenarios = job.tasks.flatMap((t) => t.output?.scenarios ?? []);
   const tabs = [
     ...sections.map(([k, name]) => [k as string, name]),
     ...(job.sources.length ? [["sources", `Sources (${job.sources.length})`]] : []),
@@ -254,6 +275,15 @@ function Answer({ job, report, children }: { job: Job; report: ReportData; child
         </dl>
       </div>
 
+      {report.comparison && <ComparisonTable comparison={report.comparison} />}
+      {!!report.what_changed?.length && (
+        <section>
+          <h2 className="text-xl font-bold">
+            What changed since <Link to={`/reports/${job.previous_id}`} className="text-forest underline underline-offset-4">your last report</Link>
+          </h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">{report.what_changed.map((x, i) => <li key={i}><CitedText text={x} /></li>)}</ul>
+        </section>
+      )}
       {job.sources.length === 0 && (
         <p role="note" className="rounded-2xl bg-honey-pale px-5 py-4 text-honey-dark">
           This report has no web sources. It comes from the AI model's general knowledge, so facts and figures may be
@@ -281,7 +311,7 @@ function Answer({ job, report, children }: { job: Job; report: ReportData; child
               {k === "executive_summary" && report.headline && (
                 <p><strong>Recommendation: </strong><CitedText text={report.recommendation ?? ""} /></p>
               )}
-              {k === "financial_analysis" && job.tasks.map((t) => <Scenarios key={t.id} task={t} />)}
+              {k === "financial_analysis" && scenarios.length > 0 && <Calculator scenarios={scenarios} />}
             </div>
           ))}
           {tab === "sources" && <Sources job={job} report={report} target={target?.n} />}
@@ -325,6 +355,7 @@ function Evidence({ job }: { job: Job }) {
 function KeepInMind({ job, report }: { job: Job; report: ReportData }) {
   const groups: [string, string[]][] = [
     ["Sources or findings that disagree", job.contradictions.filter((c) => !c.resolved).map((c) => c.description)] as [string, string[]],
+    ["Claims the fact checker removed", (report.rejected_claims ?? []).map((c) => `${c.claim} (${c.problem})`)] as [string, string[]],
     ...NOTES.map(([k, name]) => [name, (report[k] as string[] | undefined) ?? []] as [string, string[]]),
   ].filter(([, items]) => items.length);
   const count = groups.reduce((sum, [, items]) => sum + items.length, 0);
@@ -415,8 +446,9 @@ function Tasks({ tasks }: { tasks: AgentTask[] }) {
                 <ul className="mt-3 list-disc space-y-2 pl-5 text-[15px]">
                   {t.output.findings.map((f, i) => (
                     <li key={i}>
-                      <CitedText text={f.claim + f.source_ids.map((n) => ` [${n}]`).join("")} />
-                      {f.source_ids.length === 0 && <span className="ml-2 font-semibold text-honey-dark">No source</span>}
+                      <span className={cn(f.rejected && "text-soft line-through")}><CitedText text={f.claim + f.source_ids.map((n) => ` [${n}]`).join("")} /></span>
+                      {f.rejected && <span className="ml-2 font-semibold text-brick">Removed: {f.rejected}</span>}
+                      {!f.rejected && f.source_ids.length === 0 && <span className="ml-2 font-semibold text-honey-dark">No source</span>}
                     </li>
                   ))}
                 </ul>
@@ -477,6 +509,42 @@ function Sources({ job, report, target }: { job: Job; report: ReportData; target
   );
 }
 
+const SOURCE_KINDS: Partial<Record<NonNullable<Source["kind"]>, string>> = {
+  official: "Official or academic", news: "Established news or research", social: "Blog or social media, weak source",
+};
+
+function ComparisonTable({ comparison: { options, rows, winner } }: { comparison: Comparison }) {
+  return (
+    <section className="overflow-x-auto rounded-2xl border border-line bg-white">
+      <table className="w-full text-left" style={{ minWidth: `${options.length * 9 + 9}rem` }}>
+        <caption className="sr-only">Comparison of {options.join(", ")}</caption>
+        <thead>
+          <tr className="border-b border-line align-bottom">
+            <td className="px-4 py-3" />
+            {options.map((o) => (
+              <th key={o} scope="col" className={cn("px-4 py-3 text-lg font-bold", o === winner && "bg-forest text-white")}>
+                {o}{o === winner && <span className="block text-sm font-semibold text-honey-light">Best overall</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((row) => (
+            <tr key={row.criterion} className="align-top">
+              <th scope="row" className="px-4 py-3 font-semibold">{row.criterion}</th>
+              {options.map((o, i) => (
+                <td key={o} className={cn("px-4 py-3", o === winner && "bg-mist", o === row.best && "font-bold text-forest")}>
+                  <CitedText text={row.values[i]} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function SourceList({ sources, target }: { sources: Source[]; target?: number }) {
   return (
     <ol className="divide-y divide-line">
@@ -485,8 +553,13 @@ function SourceList({ sources, target }: { sources: Source[]; target?: number })
           className={cn("flex gap-3 rounded-lg px-2 py-4 outline-none", s.n === target && "bg-honey-pale")}>
           <span className="w-7 shrink-0 font-bold tabular-nums text-forest">{s.n}</span>
           <div className="min-w-0">
-            <a href={s.url} target="_blank" rel="noopener noreferrer" className="break-words font-semibold text-forest underline underline-offset-4">{s.title}</a>
-            <p className="mt-0.5 text-sm text-soft">{s.publisher}, {s.published ? `published ${s.published}` : "publication date unknown"}</p>
+            {s.kind === "file"
+              ? <span className="break-words font-semibold">{s.title}</span>
+              : <a href={s.url} target="_blank" rel="noopener noreferrer" className="break-words font-semibold text-forest underline underline-offset-4">{s.title}</a>}
+            <p className="mt-0.5 text-sm text-soft">
+              {s.kind === "file" ? "From your own file" : `${s.publisher}, ${s.published ? `published ${s.published}` : "publication date unknown"}`}
+              {s.kind && SOURCE_KINDS[s.kind] && <span className={cn("ml-2 font-semibold", s.kind === "social" ? "text-honey-dark" : "text-forest")}>{SOURCE_KINDS[s.kind]}</span>}
+            </p>
             {s.evidence[0] && (
               <details className="mt-1.5 text-[15px]">
                 <summary className="w-fit cursor-pointer text-soft">Show the text it relied on</summary>

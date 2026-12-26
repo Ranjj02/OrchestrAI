@@ -24,7 +24,7 @@ export default function Analytics() {
   return (
     <AppShell>
       <div className="mx-auto max-w-5xl">
-      <PageHeading title="Account and usage" />
+      <PageHeading title="My business and account" />
       <AccountTabs />
       <ErrorNote error={error} />
       {data && (

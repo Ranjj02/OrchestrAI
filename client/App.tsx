@@ -10,6 +10,8 @@ import Index from "./pages/Index";
 import Reports from "./pages/Reports";
 import ReportDetail from "./pages/ReportDetail";
 import Analytics from "./pages/Analytics";
+import Business from "./pages/Business";
+import Files from "./pages/Files";
 import Settings from "./pages/Settings";
 import SignIn from "./pages/SignIn";
 import { AuthProvider } from "./lib/auth";
@@ -34,6 +36,8 @@ const App = () => (
           <Route path="/reports/:id" element={<ReportDetail />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/business" element={<Business />} />
+          <Route path="/files" element={<Files />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

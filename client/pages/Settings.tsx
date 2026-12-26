@@ -31,7 +31,7 @@ export default function Settings() {
   return (
     <AppShell>
       <div className="mx-auto max-w-5xl">
-      <PageHeading title="Account and usage" />
+      <PageHeading title="My business and account" />
       <AccountTabs />
       <div className="max-w-xl space-y-4">
         <Panel>

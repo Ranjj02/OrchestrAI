@@ -1,7 +1,7 @@
 """What each agent must return. Gemini's replies are validated against these."""
-from typing import Annotated, List, Literal
+from typing import Annotated, List, Literal, Optional
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 
 def _not_blank(value: str) -> str:
@@ -20,6 +20,7 @@ class Assessment(BaseModel):
     questions: List[str] = []
     assumptions: List[str] = []
     industry: str = "Other"
+    options: List[str] = []
 
 
 class TaskSpec(BaseModel):
@@ -103,6 +104,11 @@ class RiskOutput(SpecialistOutput):
     risks: List[Risk] = []
 
 
+class CostItem(BaseModel):
+    name: Text
+    annual_amount: float = Field(ge=0)
+
+
 class Scenario(BaseModel):
     """Estimates only. Profit, margin and payback are calculated in code."""
 
@@ -111,6 +117,11 @@ class Scenario(BaseModel):
     upfront_investment: float = Field(ge=0)
     annual_revenue: float = Field(ge=0)
     annual_cost: float = Field(ge=0)
+    # Optional detail, so that the user can change one number. When given,
+    # revenue and cost are calculated from it.
+    price_per_sale: Optional[float] = Field(None, ge=0)
+    sales_per_year: Optional[float] = Field(None, ge=0)
+    costs: List[CostItem] = []
     basis: str = ""
 
 
@@ -131,6 +142,16 @@ class GapAnalysis(BaseModel):
     new_tasks: List[TaskSpec] = []
 
 
+class ClaimCheck(BaseModel):
+    id: int
+    supported_by: List[int] = []
+    problem: str = ""
+
+
+class FactCheck(BaseModel):
+    checks: List[ClaimCheck]
+
+
 class ReportOutput(BaseModel):
     executive_summary: Text
     market_analysis: str = ""
@@ -144,8 +165,36 @@ class ReportOutput(BaseModel):
     reason_for: str = ""
     reason_against: str = ""
     next_step: str = ""
+    what_changed: List[str] = []
     assumptions: List[str] = []
     unresolved_questions: List[str] = []
+
+
+class ComparisonRow(BaseModel):
+    criterion: Text
+    values: List[str] = Field(description="One short value per option, in the order of the options")
+    best: str = Field("", description="The option that does best here, or empty if it is a tie")
+
+
+class Comparison(BaseModel):
+    options: List[Text] = Field(min_length=2, max_length=5)
+    rows: List[ComparisonRow] = Field(min_length=2, max_length=8)
+    winner: str = Field("", description="The best option overall, or empty if there is none")
+
+    @model_validator(mode="after")
+    def _complete(self):
+        for row in self.rows:
+            if len(row.values) != len(self.options):
+                raise ValueError(f"'{row.criterion}' needs {len(self.options)} values, one per option")
+            row.best = row.best if row.best in self.options else ""
+        self.winner = self.winner if self.winner in self.options else ""
+        return self
+
+
+class ComparisonReport(ReportOutput):
+    """Used when the question is a choice between named options."""
+
+    comparison: Comparison
 
 
 class ReportReview(BaseModel):
