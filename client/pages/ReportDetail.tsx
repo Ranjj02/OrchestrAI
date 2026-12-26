@@ -214,7 +214,7 @@ function TokenUse({ job }: { job: Job }) {
   if (!rows.length) return null;
   return (
     <p className="mt-4 border-t border-[#2c333e] pt-3 text-xs leading-6 text-[#929baa]">
-      {job.usage!.calls} Gemini calls. Tokens: {rows.map(([name, n]) => `${name.replace("_", " ")} ${n.toLocaleString()}`).join(", ")}
+      {job.usage!.calls} Gemini calls{job.usage!.searches ? ` and ${job.usage!.searches} web searches` : ""}. Tokens: {rows.map(([name, n]) => `${name.replace("_", " ")} ${n.toLocaleString()}`).join(", ")}
     </p>
   );
 }
@@ -374,7 +374,7 @@ function Sources({ job }: { job: Job }) {
                 <p className="mt-0.5 text-xs text-[#8c96a6]">
                   {s.publisher} · {s.published ? `Published ${s.published}` : "Publication date unknown"} · Retrieved {new Date(s.retrieved_at).toLocaleDateString()}
                 </p>
-                {s.evidence[0] && <p className="mt-1.5 max-w-[80ch] text-xs leading-5 text-[#aeb7c5]">Used for: {s.evidence[0]}</p>}
+                {s.evidence[0] && <p className="mt-1.5 max-w-[80ch] text-xs leading-5 text-[#aeb7c5]">{s.evidence[0]}</p>}
               </div>
             </div>
           </li>

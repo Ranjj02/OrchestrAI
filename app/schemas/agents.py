@@ -70,6 +70,10 @@ class SpecialistOutput(BaseModel):
     next_search: str = ""
 
 
+class SearchQueries(BaseModel):
+    queries: List[Text] = Field(min_length=1)
+
+
 class ResearchOutput(SpecialistOutput):
     market_overview: str = ""
     key_trends: List[str] = []

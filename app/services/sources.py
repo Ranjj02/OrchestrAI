@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List
 from urllib.parse import urlsplit
 
@@ -40,6 +41,8 @@ class SourceRegistry:
                 }
                 self.items.append(source)
                 self._by_url[url] = source
+            if page.get("published") and not source["published"]:
+                self.set_dates({source["n"]: _iso_date(page["published"])})
             numbers[index] = source["n"]
 
         lines = []
@@ -69,6 +72,16 @@ class SourceRegistry:
             f"[{s['n']}] {s['title']} ({s['publisher']}, published {s['published'] or 'unknown'})"
             for s in self.items
         ) or "None. No web sources were found."
+
+
+def _iso_date(value: str) -> str:
+    """Search services send either 2026-05-01T... or "Fri, 01 May 2026 ..."."""
+    if re.match(r"\d{4}-\d\d-\d\d", value):
+        return value[:10]
+    try:
+        return f"{parsedate_to_datetime(value):%Y-%m-%d}"
+    except ValueError:
+        return ""
 
 
 def is_recent(published: str | None, years: int = 2) -> bool:

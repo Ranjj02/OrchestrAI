@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.config import settings
 from app.database import db
 from app.services.llm import GeminiLLM, LLMError, Usage
+from app.services.tavily import SearchUnavailable
 
 
 class Ping(BaseModel):
@@ -35,7 +36,14 @@ async def main() -> int:
     except LLMError as exc:
         print(f"FAIL  Gemini: {exc}")
         return 1
-    if settings.WEB_SEARCH_ENABLED:
+    if settings.WEB_SEARCH_ENABLED and settings.TAVILY_API_KEY:
+        try:
+            pages = await llm.tavily.search(["coffee shop market size India"])
+            print(f"OK    Web search with Tavily ({len(pages)} pages)")
+        except SearchUnavailable as exc:
+            print(f"FAIL  Web search with Tavily: {exc}")
+            return 1
+    elif settings.WEB_SEARCH_ENABLED:
         try:
             reply = await llm.call(
                 "Search the web for today's top business headline.", "check", Usage(), search=True
@@ -48,7 +56,7 @@ async def main() -> int:
                 print("WARN  Web search answered without sources")
         except LLMError as exc:
             print(f"WARN  Web search: {exc}")
-            print("      Research still works, but findings will be marked as having no source.")
+            print("      Add a free TAVILY_API_KEY from https://tavily.com to .env to get real sources.")
     return failed
 
 

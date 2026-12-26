@@ -5,6 +5,7 @@ from uuid import uuid4
 os.environ["MONGODB_URI"] = os.getenv("TEST_MONGODB_URI", "mongodb://localhost:27017")
 os.environ["DATABASE_NAME"] = f"orchestrai_test_{uuid4().hex[:8]}"  # never the real one
 os.environ["GEMINI_API_KEY"] = "test"
+os.environ["TAVILY_API_KEY"] = ""
 os.environ["RUN_WORKER"] = "false"
 
 import httpx

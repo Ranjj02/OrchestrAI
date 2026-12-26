@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # model has its own quota. Separated by commas; empty = no other model.
     FALLBACK_MODEL_NAMES: str = "gemini-flash-lite-latest,gemini-flash-latest"
     WEB_SEARCH_ENABLED: bool = True
+    # With a key from tavily.com, Tavily does the web searches. Without one,
+    # Gemini's own search is used, which many free plans do not include.
+    TAVILY_API_KEY: str = ""
+    SEARCH_QUERIES_PER_ROUND: int = 2  # each one costs 1 Tavily credit
+    SEARCH_RESULTS_PER_QUERY: int = 5
     SEARCH_CACHE_HOURS: int = 24
     LLM_TIMEOUT_SECONDS: float = 60
     LLM_MAX_ATTEMPTS: int = 5

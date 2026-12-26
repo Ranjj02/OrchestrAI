@@ -9,6 +9,7 @@ web, looks for gaps in its own work, and writes a report with sources.
 - Node.js 22 or newer
 - MongoDB running on your computer, or a MongoDB Atlas connection string
 - A Gemini API key from https://aistudio.google.com/apikey
+- For reports with real sources: a free Tavily key from https://tavily.com
 
 ## Run it
 
@@ -16,8 +17,8 @@ web, looks for gaps in its own work, and writes a report with sources.
 python run.py
 ```
 
-The first run creates a `.env` file and stops. Add your `GEMINI_API_KEY` (and
-`MONGODB_URI` if you use Atlas), then check that everything is reachable:
+The first run creates a `.env` file and stops. Add your `GEMINI_API_KEY` and
+`TAVILY_API_KEY` (and `MONGODB_URI` if you use Atlas), then check that everything is reachable:
 
 ```bash
 python run.py check
@@ -127,5 +128,5 @@ terminal, run `npm run dev`, then open http://localhost:8080.
 | --- | --- |
 | "The database is not reachable", or an SSL handshake error with Atlas | In Atlas, open Network Access and allow your current IP address. Then run `python run.py check`. |
 | Rate limit or quota errors | Use `MODEL_NAME=gemini-flash-lite-latest`. The free plan allows only about 20 requests a day for `gemini-flash-latest`, and one question takes roughly 15 to 30. |
-| Findings say "No source" | Web search was not available for your key, or no page supported the claim. Some free plans have no web search quota. `python run.py check` tells you. |
+| Findings say "No source" | No page supported the claim, or web search was not available. Many free Gemini plans do not include it, so add a `TAVILY_API_KEY`. `python run.py check` tests it. |
 | Forgot a password | `python run.py reset-password you@example.com` |

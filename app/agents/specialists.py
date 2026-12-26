@@ -42,7 +42,7 @@ class SpecialistAgent(BaseAgent):
                 f"{self.role} {today()} {UNTRUSTED}\nSearch the web and collect facts and figures "
                 "for the task. Prefer recent, authoritative sources and give the publication date "
                 f"of each when you can see it. Say where sources disagree.\n{brief}{focus_text}",
-                self.name, usage, cache_scope,
+                self.name, usage, cache_scope, topic=brief, focus=focus,
             )
             searches += 1
             notes.append(sources.add(response))
@@ -67,7 +67,7 @@ class SpecialistAgent(BaseAgent):
         return await self.llm.structured(
             f"""{self.role} {today()} {UNTRUSTED}
 Write up the task using only the notes. One finding is one checkable claim. In source_ids give the
-numbers of the sources that directly support it, and leave it empty for your own estimate or for
+numbers of the sources whose text directly supports it, and leave it empty for your own estimate or for
 anything no source supports. In source_dates give publication dates that the notes state.
 {judge}
 

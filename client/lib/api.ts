@@ -90,7 +90,7 @@ export type Progress = {
   error?: string | null;
   duration_ms?: number;
   events: { at: string; message: string }[];
-  usage?: { total_tokens: number; calls: number; by_agent: Record<string, number> };
+  usage?: { total_tokens: number; calls: number; searches?: number; by_agent: Record<string, number> };
   tasks: AgentTask[];
 };
 
