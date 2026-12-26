@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import api_router
 from app.config import settings
+from app.frontend import mount_frontend
 
 
 def create_application() -> FastAPI:
@@ -25,8 +26,12 @@ def create_application() -> FastAPI:
         expose_headers=["Content-Disposition"]
     )
 
-    # Include API routes
-    application.include_router(api_router)
+    # API routes live under /api so they never clash with the website's own
+    # pages (/history and /analytics exist in both).
+    application.include_router(api_router, prefix="/api")
+
+    # Everything else is the React website. Must come last.
+    mount_frontend(application)
 
     return application
 

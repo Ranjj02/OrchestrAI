@@ -14,3 +14,4 @@ class ResearchResponse(BaseModel):
     competitor: Any
     risk: Any
     report: dict[str, Any]
+    history_id: str | None = None

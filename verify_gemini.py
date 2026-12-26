@@ -2,7 +2,7 @@ import asyncio
 import os
 from dotenv import load_dotenv
 
-# Load environment variables from backend/.env if present
+# Load environment variables from .env if present
 load_dotenv()
 
 from app.services import gemini_service
@@ -19,7 +19,7 @@ async def main():
     print(f"Model Name: {model_name}")
 
     if not api_key:
-        print("[WARNING] GEMINI_API_KEY is not set in environment or backend/.env file.")
+        print("[WARNING] GEMINI_API_KEY is not set in environment or .env file.")
         print("Please configure GEMINI_API_KEY before running.\n")
     else:
         print(f"GEMINI_API_KEY detected (Length: {len(api_key)} chars).")

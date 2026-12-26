@@ -59,6 +59,12 @@ async def research(request: ResearchRequest):
 
             result = await orchestrator.execute(request.query)
 
+            # A failed planner or report is returned, not raised. Raise it so
+            # the run is saved as "failed" with its reason.
+            for step in (result, result.get("report", {})):
+                if step.get("status") == "error":
+                    raise RuntimeError(step["summary"])
+
         research_document = {
             "query": request.query,
             "status": "completed",

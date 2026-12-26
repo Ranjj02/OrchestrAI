@@ -1,5 +1,10 @@
+from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Project root, so .env is found whatever folder the server is started from
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -25,13 +30,13 @@ class Settings(BaseSettings):
 
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
     )
 
-    MONGODB_URI: str = ""
+    MONGODB_URI: str = "mongodb://localhost:27017"
     DATABASE_NAME: str = "orchestrai"
 
 

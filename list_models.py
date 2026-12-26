@@ -2,7 +2,7 @@ import os
 from google import genai
 from dotenv import load_dotenv
 
-# Load environment variables from backend/.env if present
+# Load environment variables from .env if present
 load_dotenv()
 
 
@@ -13,7 +13,7 @@ def main():
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        print("⚠️ GEMINI_API_KEY is not set in your environment or backend/.env file.")
+        print("⚠️ GEMINI_API_KEY is not set in your environment or .env file.")
         print("Please configure GEMINI_API_KEY first.\n")
         return
 
